@@ -8,6 +8,7 @@
 
 	import story from '$lib/data/story.json';
 	import styles from '$lib/styles.js';
+	import captionToHtml from '$lib/caption-to-html';
 
 	let { data } = $props();
 </script>
@@ -32,7 +33,7 @@
 					class="figure-img"
 					alt={data.chapter.headlineImage.title}
 				/>
-				<figcaption class="figure-caption">{data.chapter.headlineImage.description}</figcaption>
+				<figcaption class="figure-caption">{@html captionToHtml(data.chapter.headlineImage.description)}</figcaption>
 			</figure>
 		{/if}
 		<div id="content-container">

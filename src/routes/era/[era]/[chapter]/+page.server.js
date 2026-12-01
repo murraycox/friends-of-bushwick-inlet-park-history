@@ -4,6 +4,7 @@ import { BLOCKS, INLINES } from '@contentful/rich-text-types';
 import { documentToHtmlString } from '@contentful/rich-text-html-renderer';
 
 import contentfulFetch from '$lib/contentful-fetch';
+import captionToHtml from '$lib/caption-to-html';
 
 import story from '$lib/data/story.json';
 
@@ -141,7 +142,7 @@ export async function load({ params }) {
                     return(
                       `<figure class="figure">
                         <img src="${item.url}" class="figure-img" alt="${item.title}">
-                        <figcaption class="figure-caption">${item.description}</figcaption>
+                        <figcaption class="figure-caption">${captionToHtml(item.description)}</figcaption>
                         </figure>
                     `)
                   }).join('')
@@ -157,7 +158,7 @@ export async function load({ params }) {
             return (
               `<figure class="figure">
                 <img src="${asset.url}" class="figure-img" alt="${asset.title}">
-                <figcaption class="figure-caption">${asset.description}</figcaption>
+                <figcaption class="figure-caption">${captionToHtml(asset.description)}</figcaption>
               </figure>`
             );
           },

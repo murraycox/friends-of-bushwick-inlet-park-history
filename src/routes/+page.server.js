@@ -6,6 +6,7 @@ import { BLOCKS, INLINES } from '@contentful/rich-text-types';
 import { documentToHtmlString } from '@contentful/rich-text-html-renderer';
 
 import contentfulFetch from '$lib/contentful-fetch';
+import captionToHtml from '$lib/caption-to-html';
 
 //https://github.com/mapbox/mapbox-sdk-js/tree/main
 //https://docs.mapbox.com/api/maps/styles/
@@ -127,7 +128,7 @@ export async function load({ params }) {
 					// render the asset accordingly
 					return `<figure class="figure">
                   <img src="${asset.url}" class="figure-img" alt="${asset.title}">
-                  <figcaption class="figure-caption">${asset.description}</figcaption>
+                  <figcaption class="figure-caption">${captionToHtml(asset.description)}</figcaption>
                 </figure>`;
 				}
 			}
