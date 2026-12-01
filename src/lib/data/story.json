@@ -242,7 +242,7 @@
 				},
 				"north-brooklyn-parks-headquarters-and-community-house": {
 					"id": "north-brooklyn-parks-headquarters-and-community-house",
-					"heading": "North Brooklyn Parks headquarters and community house",
+					"heading": "86 Kent Avenue",
 					"extent": {
 						"nwLng": -73.96280845,
 						"nwLat": 40.72729899,
@@ -397,10 +397,10 @@
 					"name": "Early Industrialization",
 					"link": "/era/early-european-settlement/early-industrialization"
 				},
-				"williamsburg-becomes-a-city": {
-					"id": "williamsburg-becomes-a-city",
+				"williamsburgh-becomes-a-city": {
+					"id": "williamsburgh-becomes-a-city",
 					"name": "Williamsburgh Becomes a City",
-					"link": "/era/early-european-settlement/williamsburg-becomes-a-city"
+					"link": "/era/early-european-settlement/williamsburgh-becomes-a-city"
 				},
 				"ecological-impact": {
 					"id": "ecological-impact",
