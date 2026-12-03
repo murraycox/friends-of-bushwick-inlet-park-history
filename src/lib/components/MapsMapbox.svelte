@@ -29,7 +29,7 @@
 	const mapboxPublicToken = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN;
 
 	let map;
-	let mapContainer = $state();
+	let mapContainer: HTMLElement | undefined = $state();
 	let lng, lat, zoom;
 
 	const addedLayers = [];
@@ -143,6 +143,7 @@
 		//console.log(`story: ${JSON.stringify(story)}`);
 		//Updating the current view should automatically change the visibility of the maps?
 		//activeView = story.eras[event.detail.id].view;
+		const viewChanged = activeViewID !== event.detail.viewID;
 		activeViewID = event.detail.viewID;
 		activeEraID = event.detail.eraID;
 		activeStopID = null; //until we move through the story
@@ -220,14 +221,14 @@
 			moveMap(story.views[activeViewID].extent);
 		}
 
-		// Setup observer if we are on the Intro, remove it otherwise.
-		if (observer) {
-			observer.disconnect();
-			if (activeViewID == 'intro') {
-				console.log(`onNavigate: Setting up the Observer`);
-				setUpObserver();
-			}
-		}
+		// Stops are re-evaluated from the top once the narrative scroll resets
+		// (see the activeViewID $effect below).
+		activeStopIndex = -1;
+		lastNarrativeScrollTop = 0;
+
+		// Same view (e.g. initial load once the map is ready): the scroll-reset
+		// effect won't re-run, so evaluate the stops here.
+		if (!viewChanged) tick().then(updateActiveStop);
 	}
 
 	let refs = [];
@@ -244,7 +245,7 @@
 	let activeEraID = $state(initialEraID);
 	let activeStopID = $state(null);
 
-	let storyNarrative = $state(null); // This variable will hold the reference
+	let storyNarrative: HTMLElement | null = $state(null); // This variable will hold the reference
 
 	let hasNavigated = false;
 
@@ -396,7 +397,7 @@
 		console.log(story);
 		/* Start with the intro view style */
 		map = new mapboxgl.Map({
-			container: mapContainer,
+			container: mapContainer as HTMLElement,
 			accessToken: mapboxPublicToken,
 			style: story.baseMap.mapbox.style, //'mapbox://styles/fbip/cm03wuvt700av01qve4td1x0q', //story.views.intro.mapbox.style, // `mapbox://styles/fbip/clyhpvk0l01mp01qohk3w15tr`,
 			center: [initialState.lng, initialState.lat],
@@ -431,83 +432,114 @@
 
 			dispatch('ready');
 		});
-
-		// Created even when the intro narrative isn't on screen yet (e.g. the page opened on a
-		// chapter), so it can be attached when the reader navigates to the intro later.
-		{
-			observer = new IntersectionObserver(
-				(entries) => {
-					entries.forEach((entry) => {
-						if (entry.isIntersecting) {
-							// The header is now in view
-							console.log(`Header is in view!:${entry.target.innerText}`);
-							//find the stop in the current view
-							if (story.views[activeViewID].stops) {
-								Object.values(story.views[activeViewID].stops).forEach((stop) => {
-									// console.log(`Comparing: stop heading "${stop.heading}" to narrative header "${entry.target.innerText}"`);
-									if (stop.heading == entry.target.innerText) {
-										console.log(`We found stop: ${stop.id}!`);
-										if (stop.extent) moveMap(stop.extent);
-
-										story.views[activeViewID].mapbox.layers.forEach((layer) => {
-											if (layer.id.substring(0, 2) == 'h-') {
-												console.log(`Sending hover vibes to layer ${layer.id}`);
-												map.setFilter(`${activeViewID}-${layer.id}`, [
-													'match',
-													['get', 'chapter'],
-													[stop.heading],
-													true,
-													false
-												]);
-												map.setLayoutProperty(
-													`${activeViewID}-${layer.id}`,
-													'visibility',
-													'visible'
-												); //should be 'visible', but may be hidden in the MapBox style?
-											}
-										});
-									}
-								});
-							}
-						} else {
-							// The header is no longer in view
-							// console.log('Header is out of view!');
-						}
-					});
-				},
-				{
-					// Optional options for the observer
-					// root: null, // Defaults to the viewport
-					// rootMargin: '0px', // No margin around the root
-					// threshold: 0.1 // Trigger when 10% of the header is visible
-				}
-			);
-			setUpObserver();
-			// Clean up the event listener when the component unmounts
-			// return () => {
-			//   storyNarrativeHeaders.removeEventListener('scroll', handleScroll);
-			// };
-		}
 	});
 
-	let observer; //we set this up in the onMount
+	/*
+	 * Narrative "stops" (intro view): each stop is tied to a heading in the
+	 * narrative by its text. The active stop is worked out from the scroll
+	 * position on every scroll/resize, rather than from headings entering view:
+	 *  - at the very top: the first stop
+	 *  - at the very bottom: the last stop
+	 *  - scrolling down: a stop activates once its heading passes a line near
+	 *    the top of the panel (STOP_TOP_LINE)
+	 *  - scrolling up: we step back to the previous stop once the current
+	 *    stop's heading drops below a line near the bottom (STOP_BOTTOM_LINE)
+	 * Within the last screenful of scroll, the top line slides down to the
+	 * bottom of the panel, so headings near the end (which can never reach the
+	 * top line) are still passed one by one, in order.
+	 */
+	const STOP_TOP_LINE = 0.25;
+	const STOP_BOTTOM_LINE = 0.75;
+	const STOP_EDGE_THRESHOLD = 5;
 
-	function setUpObserver() {
-		if (observer && storyNarrative) {
-			const storyNarrativeHeaders = storyNarrative.querySelectorAll('h1,h2');
-			if (storyNarrativeHeaders) {
-				console.log(`setUpObserver: storyNarrativeHeaders: ${storyNarrativeHeaders}`);
-				storyNarrativeHeaders.forEach((element) => {
-					observer.observe(element);
-				});
-			}
+	let activeStopIndex = -1;
+	let lastNarrativeScrollTop = 0;
+
+	function getStopHeadings() {
+		const stops = story.views[activeViewID]?.stops;
+		if (!stops || !storyNarrative) return [];
+
+		const stopsByHeading = new Map<string, any>(
+			Object.values(stops as Record<string, any>).map((stop) => [stop.heading?.trim(), stop])
+		);
+
+		return Array.from(storyNarrative.querySelectorAll<HTMLElement>('h1,h2'))
+			.map((element) => ({ element, stop: stopsByHeading.get(element.innerText.trim()) }))
+			.filter(({ stop }) => stop);
+	}
+
+	function updateActiveStop() {
+		if (!hasNavigated || !narrativeViewport || isNarrativeMinimized) return;
+
+		const stopHeadings = getStopHeadings();
+		if (stopHeadings.length === 0) return;
+
+		const scrollTop = narrativeViewport.scrollTop;
+		const maxScrollTop = getNarrativeMaxScrollTop();
+		const direction = Math.sign(scrollTop - lastNarrativeScrollTop);
+		lastNarrativeScrollTop = scrollTop;
+
+		const viewportRect = narrativeViewport.getBoundingClientRect();
+		const height = narrativeViewport.clientHeight;
+
+		// Slide the top line towards the bottom over the last screenful of scroll.
+		const remaining = Math.max(0, maxScrollTop - scrollTop);
+		const endProgress = height > 0 ? Math.max(0, 1 - remaining / height) : 1;
+		const topFraction = STOP_TOP_LINE + (1 - STOP_TOP_LINE) * endProgress;
+		const bottomFraction = Math.max(STOP_BOTTOM_LINE, topFraction);
+		const topLine = viewportRect.top + height * topFraction;
+		const bottomLine = viewportRect.top + height * bottomFraction;
+
+		const headingTop = (index: number) => stopHeadings[index].element.getBoundingClientRect().top;
+
+		// The last heading that has passed the top line.
+		let passedIndex = 0;
+		stopHeadings.forEach((_, index) => {
+			if (headingTop(index) <= topLine) passedIndex = index;
+		});
+
+		let newIndex = activeStopIndex;
+
+		if (scrollTop <= STOP_EDGE_THRESHOLD) {
+			newIndex = 0;
+		} else if (scrollTop >= maxScrollTop - STOP_EDGE_THRESHOLD) {
+			newIndex = stopHeadings.length - 1;
+		} else if (direction > 0 || activeStopIndex < 0) {
+			newIndex = Math.max(activeStopIndex, passedIndex);
+		} else if (direction < 0) {
+			while (newIndex > 0 && headingTop(newIndex) > bottomLine) newIndex--;
+		} else {
+			// No scroll movement (resize, content change): use the top line.
+			newIndex = passedIndex;
+		}
+
+		if (newIndex !== activeStopIndex) {
+			activeStopIndex = newIndex;
+			activateStop(stopHeadings[newIndex].stop);
 		}
 	}
 
-	const handleScroll = () => {
-		// Your scroll event logic here
-		console.log('Heading scrolled!');
-	};
+	function activateStop(stop: any) {
+		console.log(`Maps:activateStop(stop:${stop.id})`);
+
+		activeStopID = stop.id;
+
+		if (stop.extent) moveMap(stop.extent);
+
+		story.views[activeViewID].mapbox?.layers?.forEach((layer: any) => {
+			const layerID = `${activeViewID}-${layer.id}`;
+
+			if (layer.id.substring(0, 2) == 'h-' && map.getLayer(layerID)) {
+				map.setFilter(layerID, ['match', ['get', 'chapter'], [stop.heading], true, false]);
+				map.setLayoutProperty(layerID, 'visibility', 'visible');
+			}
+		});
+	}
+
+	function onNarrativeScroll() {
+		checkNarrativeScroll();
+		updateActiveStop();
+	}
 
 	// onDestroy(() => {
 	//     map.remove();
@@ -521,10 +553,55 @@
 	function moveMap(extent) {
 		console.log(`Maps:moveMap(extent:${JSON.stringify(extent)}`);
 
-		map.fitBounds([
-			[extent.nwLng, extent.nwLat], // [lng, lat] - southwestern corner of the bounds
-			[extent.seLng, extent.seLat] // [lng, lat] - northeastern corner of the bounds
-		]);
+		map.fitBounds(
+			[
+				[extent.nwLng, extent.nwLat], // [lng, lat] - southwestern corner of the bounds
+				[extent.seLng, extent.seLat] // [lng, lat] - northeastern corner of the bounds
+			],
+			{ padding: getMapPadding() }
+		);
+	}
+
+	const MAP_PADDING_GAP = 20;
+	const HEADER_HEIGHT = 75;
+
+	// Padding for fitBounds so extents are centered in the part of the map that
+	// isn't covered by the floating narrative panel: to its left on desktop, or
+	// below it on mobile (where the panel spans the full width at the top).
+	function getMapPadding() {
+		const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
+
+		if (!mapContainer) return noPadding;
+
+		const mapRect = mapContainer.getBoundingClientRect();
+		let padding = {
+			top: HEADER_HEIGHT,
+			right: MAP_PADDING_GAP,
+			bottom: MAP_PADDING_GAP,
+			left: MAP_PADDING_GAP
+		};
+
+		if (narrativeContainer) {
+			const panelRect = narrativeContainer.getBoundingClientRect();
+			const panelSpansWidth = panelRect.width >= mapRect.width * 0.8;
+
+			if (panelSpansWidth) {
+				padding.top = Math.max(padding.top, panelRect.bottom - mapRect.top + MAP_PADDING_GAP);
+			} else {
+				padding.right = Math.max(padding.right, mapRect.right - panelRect.left + MAP_PADDING_GAP);
+			}
+		}
+
+		// Mapbox rejects padding that leaves no room for the bounds.
+		const minVisible = 100;
+		if (
+			padding.left + padding.right > mapRect.width - minVisible ||
+			padding.top + padding.bottom > mapRect.height - minVisible
+		) {
+			return noPadding;
+		}
+
+		return padding;
 	}
 
 	// Need to use Mercator projection when using tiles, or at least I couldn't get the tiles to work with geoAlbers and the examples in the documentaiton
@@ -569,7 +646,8 @@
 		}
 	}
 
-	let narrativeViewport = $state();
+	let narrativeViewport: HTMLElement | undefined = $state();
+	let narrativeContainer: HTMLElement | undefined = $state();
 	let isAtBottom = $state(false);
 
 	async function waitForNarrativeImages() {
@@ -605,8 +683,35 @@
 			await waitForNarrativeImages();
 
 			narrativeViewport.scrollTop = 0;
+			lastNarrativeScrollTop = 0;
 			checkNarrativeScroll();
+			updateActiveStop();
 		})();
+	});
+
+	// Re-check the bottom state whenever the panel or its content changes size
+	// (window resize, late-loading images, minimize/maximize), since none of those
+	// fire a scroll event.
+	// Watches whichever content is in the panel (era/intro narrative or a chapter),
+	// re-attaching when it is swapped.
+	$effect(() => {
+		if (!narrativeViewport) return;
+
+		// Dependencies: the panel's content element changes with these.
+		storyNarrative;
+		activeChapterID;
+		chapterData;
+
+		const content = narrativeViewport.firstElementChild;
+
+		const resizeObserver = new ResizeObserver(() => {
+			checkNarrativeScroll();
+			updateActiveStop();
+		});
+		resizeObserver.observe(narrativeViewport);
+		if (content) resizeObserver.observe(content);
+
+		return () => resizeObserver.disconnect();
 	});
 
 	function getNarrativeMaxScrollTop() {
@@ -620,9 +725,10 @@
 
 		const threshold = 50;
 		const maxScrollTop = narrativeViewport.scrollHeight - narrativeViewport.clientHeight;
-		const canScroll = maxScrollTop > threshold;
 
-		isAtBottom = canScroll && narrativeViewport.scrollTop >= maxScrollTop - threshold;
+		// Content that fits (or nearly fits) the panel counts as "at bottom", so the
+		// next button still appears even though no scroll event will ever fire.
+		isAtBottom = narrativeViewport.scrollTop >= maxScrollTop - threshold;
 
 		console.log({
 			scrollTop: narrativeViewport.scrollTop,
@@ -729,13 +835,15 @@
 
 	/*
 	 * Where the panel's "next" button goes, and the label it shows once scrolled to the bottom:
-	 *   intro         -> first era map view
+	 *   intro         -> first era map view (labelled with that era's short label)
 	 *   era map view  -> that era's first chapter
 	 *   chapter       -> next chapter in the era, otherwise the next era's map view
 	 */
 	function getNextContent(viewID, eraID, chapterID) {
 		if (viewID == 'intro') {
-			return firstEra ? { label: null, destination: eraDestination(firstEraID) } : null;
+			return firstEra
+				? { label: firstEra.shortLabel ?? null, destination: eraDestination(firstEraID) }
+				: null;
 		}
 
 		if (!eraID) return null;
@@ -787,6 +895,10 @@
 	let nextContent = $derived(getNextContent(activeViewID, activeEraID, activeChapterID));
 
 	let showNextButton = $derived(isAtBottom && !!nextContent);
+
+	// The era whose color the next button takes: on the intro it leads to the
+	// first era, so it uses that era's color.
+	let nextButtonEraID = $derived(activeViewID == 'intro' ? firstEraID : activeEraID);
 
 	function navigateBack() {
 		const destination = getBackDestination(activeEraID, activeChapterID);
@@ -868,6 +980,7 @@
 			class:expanded={panelMode == 'expanded'}
 			class:chapter={!!activeChapter}
 			class:instant-resize={isPanelResizeInstant}
+			bind:this={narrativeContainer}
 		>
 			<div id="story-narrative-controls">
 				{#if activeChapter && panelMode == 'expanded'}
@@ -932,7 +1045,7 @@
 			<div
 				id="story-narrative-viewport"
 				bind:this={narrativeViewport}
-				onscroll={checkNarrativeScroll}
+				onscroll={onNarrativeScroll}
 			>
 				{#if activeChapter}
 					<div id="chapter-narrative" class={`era-${activeEraID}`}>
@@ -1010,9 +1123,9 @@
 				<button
 					type="button"
 					id="story-narrative-button-down"
-					class={activeEraID ? `era-${activeEraID}` : ''}
-					class:next-button={showNextButton && !activeEraID}
-					class:era-next-button={showNextButton && !!activeEraID}
+					class={nextButtonEraID ? `era-${nextButtonEraID}` : ''}
+					class:next-button={showNextButton && !nextContent?.label}
+					class:era-next-button={showNextButton && !!nextContent?.label}
 					onclick={handleDownButtonClick}
 					aria-label={showNextButton
 						? nextContent?.label
@@ -1020,7 +1133,7 @@
 							: 'Next'
 						: 'Scroll down'}
 				>
-					{#if showNextButton && activeEraID && nextContent?.label}
+					{#if showNextButton && nextContent?.label}
 						<span id="story-narrative-button-down-label">{nextContent.label}</span>
 					{/if}
 					<span id="story-narrative-button-down-icon"></span>

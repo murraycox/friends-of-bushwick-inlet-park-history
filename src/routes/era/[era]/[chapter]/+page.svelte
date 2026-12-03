@@ -53,7 +53,7 @@
 
 <style>
 	#story-footer-navigation {
-		margin-top: 360px;
+		margin-top: 120px;
 		font-size: 0.7em;
 		display: flex;
 		flex-direction: row;
@@ -110,7 +110,7 @@
 
 	.story-narrative-footer {
 		margin-top: 80px;
-		height: 500px;
+		height: 400px;
 		width: 100%;
 		/* background-image: url("../images/brick_pattern_2.svg"); */
 		/* background-size: 10px 10px; */

@@ -8,6 +8,7 @@
 	 *   --chapter-font-size       base font size (default: inherited)
 	 *   --chapter-figure-spacing  vertical space around figures (default: 80px)
 	 *   --chapter-text-inset      left/right inset for text blocks (default: 5%)
+ *   --chapter-paragraph-spacing  space after paragraphs (default: 1rem)
 	 *
 	 * Side-by-side images switch from stacked to a row based on the width of this component
 	 * (container query), not the viewport, so they lay out sensibly in a narrow floating panel.
@@ -101,6 +102,10 @@
 	.chapter-content :global(h4) {
 		margin: 0 var(--chapter-text-inset, 5%);
 		margin-bottom: 0.5rem;
+	}
+
+	.chapter-content :global(p) {
+		margin-bottom: var(--chapter-paragraph-spacing, 1rem);
 	}
 
 	.chapter-content :global(h2),
