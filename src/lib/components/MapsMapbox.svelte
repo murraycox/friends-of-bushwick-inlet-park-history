@@ -19,10 +19,6 @@
 
 	import 'mapbox-gl/dist/mapbox-gl.css';
 
-	import water2_larger_svg from '$lib/images/mapbox/water2_larger.svg';
-	import wetlands_small_svg from '$lib/images/mapbox/wetlands_small.svg';
-	import water_era3_png from '$lib/images/mapbox/water-era3.png';
-	import bricks_purple_png from '$lib/images/mapbox/bricks_purple.png';
 
 	const mapboxPublicToken = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN;
 
@@ -240,6 +236,78 @@
 
 	const ZOOM_DURATION = 4500;
 
+	/*
+	 * View style sprites. The map is created with the base style, so only the base style's
+	 * sprite is loaded; pattern/icon images that exist only in a view's own Mapbox style
+	 * (e.g. dots_2_larger_green, water_green_3) would otherwise be missing and their layers
+	 * draw nothing. We preload each view style's @2x sprite before the map is 'ready', then
+	 * supply images synchronously from 'styleimagemissing' (adding them asynchronously
+	 * doesn't reliably redraw tiles that were already rendered without them).
+	 */
+	type LoadedSprite = { index: Record<string, any>; context: CanvasRenderingContext2D };
+	const viewSprites = new Map<string, LoadedSprite>();
+
+	// mapbox://sprites/{owner}/{styleId}/{hash} -> https://api.mapbox.com/styles/v1/{owner}/{styleId}/{hash}/sprite@2x.{ext}
+	function spriteURL(sprite: string, extension: 'json' | 'png') {
+		const path = sprite.replace(/^mapbox:\/\/sprites\//, '');
+		return `https://api.mapbox.com/styles/v1/${path}/sprite@2x.${extension}?access_token=${mapboxPublicToken}`;
+	}
+
+	async function loadSprite(sprite: string): Promise<LoadedSprite> {
+		const [indexResponse, imageResponse] = await Promise.all([
+			fetch(spriteURL(sprite, 'json')),
+			fetch(spriteURL(sprite, 'png'))
+		]);
+		if (!indexResponse.ok || !imageResponse.ok) {
+			throw new Error(`HTTP ${indexResponse.status}/${imageResponse.status}`);
+		}
+		const index = await indexResponse.json();
+		const bitmap = await createImageBitmap(await imageResponse.blob());
+
+		const canvas = document.createElement('canvas');
+		canvas.width = bitmap.width;
+		canvas.height = bitmap.height;
+		const context = canvas.getContext('2d', { willReadFrequently: true });
+		if (!context) throw new Error('no 2d canvas context');
+		context.drawImage(bitmap, 0, 0);
+
+		return { index, context };
+	}
+
+	async function loadViewSprites() {
+		const views = Object.values(story.views).filter((view: any) => view.mapbox?.sprite);
+
+		await Promise.all(
+			views.map(async (view: any) => {
+				try {
+					viewSprites.set(view.id, await loadSprite(view.mapbox.sprite));
+				} catch (err) {
+					console.error(`MapsMapbox: could not load sprite for view ${view.id}`, err);
+				}
+			})
+		);
+	}
+
+	function onStyleImageMissing({ id }: { id: string }) {
+		if (!id || map.hasImage(id)) return;
+
+		// Prefer the active view's own sprite, then fall back to any other view's.
+		const spriteViewIDs = [activeViewID, ...[...viewSprites.keys()].filter((v) => v !== activeViewID)];
+
+		for (const viewID of spriteViewIDs) {
+			const sprite = viewSprites.get(viewID);
+			const icon = sprite?.index[id];
+			if (!icon) continue;
+
+			const imageData = sprite.context.getImageData(icon.x, icon.y, icon.width, icon.height);
+			map.addImage(id, imageData, { pixelRatio: icon.pixelRatio ?? 2, sdf: icon.sdf ?? false });
+			console.log(`MapsMapbox: added missing image "${id}" from ${viewID} sprite`);
+			return;
+		}
+
+		console.warn(`MapsMapbox: image "${id}" not found in any view style sprite`);
+	}
+
 	onMount(() => {
 		const initialState = { lng: lng, lat: lat, zoom: zoom };
 
@@ -254,28 +322,12 @@
 			logoPosition: 'bottom-right'
 		});
 
-		map.on('load', function () {
-			//water2_larger
-			//wetlands_small
-			let water2_larger_img = new Image(30, 30);
-			water2_larger_img.onload = () => map.addImage('water2_larger', water2_larger_img);
-			water2_larger_img.src = water2_larger_svg;
+		map.on('styleimagemissing', onStyleImageMissing);
 
-			let wetlands_small_img = new Image(30, 30);
-			wetlands_small_img.onload = () => map.addImage('wetlands_small', wetlands_small_img);
-			wetlands_small_img.src = wetlands_small_svg;
-
-			// These two are PNG crops taken directly from the urban-industrial style's own sprite
-			// atlas (exported at @2x), so we load them at their natural size and tell Mapbox they're
-			// @2x via pixelRatio, instead of forcing a fixed size like the SVGs above.
-			let water_era3_img = new Image();
-			water_era3_img.onload = () => map.addImage('water-era3', water_era3_img, { pixelRatio: 2 });
-			water_era3_img.src = water_era3_png;
-
-			let bricks_purple_img = new Image();
-			bricks_purple_img.onload = () =>
-				map.addImage('bricks_purple', bricks_purple_img, { pixelRatio: 2 });
-			bricks_purple_img.src = bricks_purple_png;
+		map.on('load', async function () {
+			// View layers are only added on navigate (after 'ready'), so make sure their
+			// images are available before then. A failed sprite just leaves its images missing.
+			await loadViewSprites();
 
 			console.log('MapsMapbox: map loaded');
 

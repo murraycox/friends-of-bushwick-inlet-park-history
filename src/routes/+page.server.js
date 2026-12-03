@@ -31,7 +31,12 @@ export async function load({ params }) {
 				`For FBIP view: ${view.id}, looking up Mapbox layers for Mapbox style: ${view.mapbox.style}...`
 			);
 
-			const styleResponse = await stylesService.getStyle({ styleId: view.mapbox.style }).send();
+			// fresh: true bypasses Mapbox's style cache (up to ~30 min stale) so Studio publishes
+			// show up on the next dev reload/build. Safe here: this only runs in dev and at
+			// prerender time, never per visitor on the static site.
+			const styleResponse = await stylesService
+				.getStyle({ styleId: view.mapbox.style, fresh: true })
+				.send();
 
 			const layers = styleResponse.body.layers;
 
@@ -49,6 +54,9 @@ export async function load({ params }) {
 			});
 
 			view.mapbox.layers = layers;
+			// The map only loads the base style's sprite, so the client uses this to fetch the
+			// view style's own pattern/icon images on demand (see styleimagemissing in MapsMapbox).
+			view.mapbox.sprite = styleResponse.body.sprite;
 		} catch (err) {
 			console.error(`Error loading style for ${view.id}:`, err);
 		}
