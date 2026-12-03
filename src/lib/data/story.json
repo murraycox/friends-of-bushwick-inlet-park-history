@@ -306,10 +306,10 @@
 			"id": "urban-industrial",
 			"name": "Urban + Industrial Era",
 			"extent": {
-				"nwLng": -73.96621568,
-				"nwLat": 40.729,
-				"seLng": -73.9415892,
-				"seLat": 40.7110097
+				"nwLng": -73.9933,
+				"nwLat": 40.7434,
+				"seLng": -73.919,
+				"seLat": 40.6999
 			},
 			"maps": [
 				"nyc-landline",
