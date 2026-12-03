@@ -70,7 +70,7 @@
 
 <style>
 	#story-footer-navigation {
-		margin-top: 360px;
+		margin-top: 120px;
 		font-size: 0.7em;
 		display: flex;
 		flex-direction: row;
@@ -127,7 +127,7 @@
 
 	.story-narrative-footer {
 		margin-top: 80px;
-		height: 500px;
+		height: 400px;
 		width: 100%;
 		/* background-image: url("../images/brick_pattern_2.svg"); */
 		/* background-size: 10px 10px; */
@@ -237,10 +237,7 @@
 		font-size: 1em;
 		line-height: 1.5em;
 		font-weight: 100;
-		margin-block-start: 0.75em;
-		margin-block-end: 2em;
 		color: #212121;
-		margin: 0 5%;
 	}
 
 	#story-narrative :global(p),
@@ -249,6 +246,10 @@
 	#story-narrative :global(h4) {
 		margin: 0 5%;
 		margin-bottom: 0.5rem;
+	}
+
+	#story-narrative :global(p) {
+		margin-bottom: 1rem;
 	}
 
 	#story-narrative :global(h2),
