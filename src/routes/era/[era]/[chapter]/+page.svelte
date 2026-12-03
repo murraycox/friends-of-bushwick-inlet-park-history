@@ -6,9 +6,10 @@
 	import NavEras from '$lib/components/NavEras.svelte';
 	import NavTimeline from '$lib/components/NavTimeline.svelte';
 
+	import ChapterContent from '$lib/components/ChapterContent.svelte';
+
 	import story from '$lib/data/story.json';
 	import styles from '$lib/styles.js';
-	import captionToHtml from '$lib/caption-to-html';
 
 	let { data } = $props();
 </script>
@@ -20,25 +21,7 @@
 	style="--color-era-urban-industrial: {styles.colorEraUrbanIndustrial}; --color-era-pre-1600s: {styles.colorEraPre1600s}; --color-era-early-european-settlement: {styles.colorEraEarlyEuropeanSettlement}"
 >
 	<div id="story-narrative">
-		<div id="story-context-container">
-			<div id="era-short-label">
-				{data.chapter.era.name}
-			</div>
-			<h1>{data.chapter.name}</h1>
-		</div>
-		{#if data.chapter.headlineImage}
-			<figure class="figure">
-				<img
-					src={data.chapter.headlineImage.url}
-					class="figure-img"
-					alt={data.chapter.headlineImage.title}
-				/>
-				<figcaption class="figure-caption">{@html captionToHtml(data.chapter.headlineImage.description)}</figcaption>
-			</figure>
-		{/if}
-		<div id="content-container">
-			{@html data.chapter.content}
-		</div>
+		<ChapterContent chapter={data.chapter} eraID={$page.params.era} />
 		<div id="story-footer-navigation">
 			<div id="story-footer-navigation-back">
 				<a href={base + (data.lastChapter ? data.lastChapter.link : `/#/view/${data.eraView}`)}>
@@ -163,155 +146,18 @@
 		font-size: 20px;
 	}
 
-	#story-narrative :global(h2) {
-		color: #4e4e4e;
-	}
-
-	#story-narrative :global(h1) {
-		font-size: 2em;
-		font-weight: 600;
-	}
-
-	#story-context-container {
-		margin-top: 25px;
-		margin-bottom: 30px;
-	}
-
-	#story-context-container h1 {
-		line-height: 1;
-	}
-
-	#story-context-container #era-short-label {
-		line-height: 1;
-		font-size: 0.8em;
-	}
-
-	.era-pre-1600s #story-narrative #story-context-container,
-	.era-pre-1600s #story-narrative :global(h1),
-	.era-pre-1600s #story-narrative :global(h2),
-	.era-pre-1600s #story-narrative :global(h3),
-	.era-pre-1600s #story-narrative :global(h4) {
-		color: var(--color-era-pre-1600s);
-	}
-
 	.era-pre-1600s .story-footer-navigation-button {
 		background-color: var(--color-era-pre-1600s);
-	}
-
-	.era-early-european-settlement #story-narrative #story-context-container,
-	.era-early-european-settlement #story-narrative :global(h1),
-	.era-early-european-settlement #story-narrative :global(h2),
-	.era-early-european-settlement #story-narrative :global(h3),
-	.era-early-european-settlement #story-narrative :global(h4) {
-		color: var(--color-era-early-european-settlement);
 	}
 
 	.era-early-european-settlement .story-footer-navigation-button {
 		background-color: var(--color-era-early-european-settlement);
 	}
 
-	.era-urban-industrial #story-narrative #story-context-container,
-	.era-urban-industrial #story-narrative :global(h1),
-	.era-urban-industrial #story-narrative :global(h2),
-	.era-urban-industrial #story-narrative :global(h3),
-	.era-urban-industrial #story-narrative :global(h4) {
-		color: var(--color-era-urban-industrial);
-	}
-
 	.era-urban-industrial .story-footer-navigation-button {
 		background-color: var(--color-era-urban-industrial);
 	}
 
-	#story-narrative :global(h2) {
-		font-size: 1.5em;
-		font-weight: 600;
-		margin-block-start: 85px;
-		margin-block-end: 30px;
-	}
-
-	#story-narrative #content-container {
-		margin: 0 5%;
-	}
-
-	#story-narrative :global(p) {
-		font-size: 1em;
-		line-height: 1.5em;
-		font-weight: 100;
-		margin-block-start: 0.75em;
-		margin-block-end: 2em;
-		color: #212121;
-		margin: 0 5%;
-	}
-
-	#story-narrative :global(p),
-	#story-narrative :global(h2),
-	#story-narrative :global(h3),
-	#story-narrative :global(h4) {
-		margin: 0 5%;
-		margin-bottom: 0.5rem;
-	}
-
-	#story-narrative :global(h2),
-	#story-narrative :global(h3),
-	#story-narrative :global(h4) {
-		margin-top: 40px;
-	}
-
-	#story-narrative :global(h2:has(+ .figure)),
-	#story-narrative :global(h3:has(+ .figure)),
-	#story-narrative :global(h4:has(+ .figure)) {
-		margin-left: 0;
-		margin-right: 0;
-	}
-
-	.text-padding-right {
-		padding-right: 10%;
-	}
-
-	#story-narrative :global(.figure) {
-		padding-bottom: 80px;
-	}
-
-	#story-narrative #content-container :global(.figure) {
-		padding-top: 80px;
-	}
-
-	#story-narrative #content-container :global(h2 + .figure),
-	#story-narrative #content-container :global(h3 + .figure),
-	#story-narrative #content-container :global(h4 + .figure) {
-		padding-top: 0;
-	}
-
-	/* let's define these for all images so we don't need to add bootstrap classes like img-fluid and text-center */
-	#story-narrative :global(.figure-caption) {
-		text-align: left !important;
-		color: black;
-		font-size: 0.7em;
-		font-weight: 200;
-	}
-
-	#story-narrative :global(.figure-img) {
-		max-width: 100%;
-		height: auto;
-	}
-
-	#story-narrative :global(.side-by-side-image) {
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-	}
-
-	#story-narrative #content-container :global(.side-by-side-image .figure) {
-		padding-top: 0;
-	}
-
-	#story-narrative #content-container :global(.side-by-side-image .figure:first-child) {
-		padding-top: 80px;
-	}
-
-	#story-narrative :global(.side-by-side-image .figure) {
-		width: 100%;
-	}
 	/* Mobile first positioning */
 
 	#story-container {
@@ -331,31 +177,6 @@
 
 		#story-narrative {
 			margin: 0 124px 0 124px;
-		}
-
-		#story-narrative :global(.side-by-side-image) {
-			flex-direction: row;
-		}
-
-		#story-narrative :global(.side-by-side-image .figure) {
-			margin-left: 5px;
-			margin-right: 5px;
-		}
-
-		#story-narrative :global(.side-by-side-image .figure:first-child) {
-			margin-left: 0;
-		}
-
-		#story-narrative #content-container :global(.side-by-side-image) {
-			padding-top: 80px;
-		}
-
-		#story-narrative #content-container :global(.side-by-side-image .figure:first-child) {
-			padding-top: 0;
-		}
-
-		#story-narrative :global(.side-by-side-image .figure:last-child) {
-			margin-right: 0;
 		}
 	}
 

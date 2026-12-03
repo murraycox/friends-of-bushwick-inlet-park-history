@@ -12,32 +12,42 @@
 	let { data } = $props();
 	const story = data.story;
 
-	function getInitialViewID() {
+	// Map routes live in the URL hash:
+	//   #/view/<viewID>                       an intro or era view
+	//   #/view/<viewID>/chapter/<chapterID>   a chapter opened over that era's map
+	const ROUTE_PATTERN = /^#\/view\/([^/?#]+)(?:\/chapter\/([^/?#]+))?/;
+
+	function getRouteFromURL() {
 		if (!browser) {
-			console.log(`routes/map:getInitialViewID(): Browser is not available. Using intro.`);
+			console.log(`routes/map:getRouteFromURL(): Browser is not available. Using intro.`);
 
-			return 'intro';
+			return { viewID: 'intro', chapterID: null };
 		}
 
-		console.log(`routes/map:getInitialViewID(window.location.hash:${window.location.hash})`);
+		console.log(`routes/map:getRouteFromURL(window.location.hash:${window.location.hash})`);
 
-		const match = window.location.hash.match(/^#\/view\/([^/?#]+)/);
+		const match = window.location.hash.match(ROUTE_PATTERN);
 
-		if (match) {
-			const viewID = decodeURIComponent(match[1]);
+		if (!match) return { viewID: 'intro', chapterID: null };
 
-			if (story.views[viewID]) {
-				console.log(`routes/map:getInitialViewID():${viewID}`);
+		const viewID = decodeURIComponent(match[1]);
+		const chapterID = match[2] ? decodeURIComponent(match[2]) : null;
 
-				return viewID;
-			}
+		return { viewID, chapterID };
+	}
 
-			console.log(`routes/map:getInitialViewID(): Unknown viewID ${viewID}. Using intro.`);
-		}
+	function getRouteHash(viewID, chapterID) {
+		return (
+			`#/view/${encodeURIComponent(viewID)}` +
+			(chapterID ? `/chapter/${encodeURIComponent(chapterID)}` : '')
+		);
+	}
 
-		console.log(`routes/map:getInitialViewID():intro`);
+	// A chapter ID only counts if it belongs to the era shown by the view.
+	function getValidChapterID(eraID, chapterID) {
+		if (!eraID || !chapterID) return null;
 
-		return 'intro';
+		return story.eras[eraID]?.chapters?.[chapterID] ? chapterID : null;
 	}
 
 	function getInitialEraID(viewID) {
@@ -64,8 +74,10 @@
 
 	let mapReady = $state(false);
 
-	const initialViewID = getInitialViewID();
+	const initialRoute = getRouteFromURL();
+	const initialViewID = story.views[initialRoute.viewID] ? initialRoute.viewID : 'intro';
 	const initialEraID = getInitialEraID(initialViewID);
+	const initialChapterID = getValidChapterID(initialEraID, initialRoute.chapterID);
 
 	let activeViewID = initialViewID;
 	let activeView = story.views[activeViewID];
@@ -105,24 +117,6 @@
 		navTimeline.onMapFeatureClick(event);
 	}
 
-	function getViewIDFromURL() {
-		console.log(`routes/map:getViewIDFromURL(window.location.hash:${window.location.hash})`);
-
-		const match = window.location.hash.match(/^#\/view\/([^/?#]+)/);
-
-		if (match) {
-			const viewID = decodeURIComponent(match[1]);
-
-			console.log(`routes/map:getViewIDFromURL():${viewID}`);
-
-			return viewID;
-		}
-
-		console.log(`routes/map:getViewIDFromURL():intro`);
-
-		return 'intro';
-	}
-
 	function getEraIDFromViewID(viewID) {
 		console.log(`routes/map:getEraIDFromViewID(viewID:${viewID})`);
 
@@ -142,9 +136,9 @@
 	}
 
 	function navigateFromURL() {
-		const viewID = getViewIDFromURL();
+		const { viewID, chapterID } = getRouteFromURL();
 
-		console.log(`routes/map:navigateFromURL(viewID:${viewID})`);
+		console.log(`routes/map:navigateFromURL(viewID:${viewID}, chapterID:${chapterID})`);
 
 		if (!story.views[viewID]) {
 			console.log(`routes/map:navigateFromURL(): Unknown viewID ${viewID}. Navigating to intro.`);
@@ -162,11 +156,14 @@
 			return;
 		}
 
+		const eraID = getEraIDFromViewID(viewID);
+
 		onNavigate(
 			{
 				detail: {
 					viewID: viewID,
-					eraID: getEraIDFromViewID(viewID)
+					eraID: eraID,
+					chapterID: getValidChapterID(eraID, chapterID)
 				}
 			},
 			false
@@ -174,6 +171,9 @@
 	}
 
 	function onNavigate(event, pushHistory = true) {
+		// Normalise so every listener sees an explicit chapterID (null = no chapter open).
+		event = { detail: { ...event.detail, chapterID: event.detail.chapterID ?? null } };
+
 		console.log(`routes/map:onNavigate(event.detail:${JSON.stringify(event.detail)})`);
 
 		activeViewID = event.detail.viewID;
@@ -197,7 +197,8 @@
 		// 	view: 'era',
 		//     id: event.detail.id
 		// });
-		if (pushHistory) goto(`#/view/${event.detail.viewID}`, { state: event.detail });
+		if (pushHistory)
+			goto(getRouteHash(event.detail.viewID, event.detail.chapterID), { state: event.detail });
 	}
 
 	function onMapReady() {
@@ -255,6 +256,7 @@
 	{story}
 	{initialViewID}
 	{initialEraID}
+	{initialChapterID}
 	on:ready={onMapReady}
 	on:featureMouseOver={onMapFeatureMouseOver}
 	on:featureMouseOut={onMapFeatureMouseOut}
@@ -265,6 +267,7 @@
 	bind:this={navTimeline}
 	eras={story.eras}
 	activeEraID={initialEraID}
+	activeChapterID={initialChapterID}
 	on:chapterMouseOver={onChapterMouseOver}
 	on:chapterMouseLeave={onChapterMouseLeave}
 	on:navigate={onNavigate}

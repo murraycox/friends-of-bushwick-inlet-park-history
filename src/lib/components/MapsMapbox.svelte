@@ -3,8 +3,10 @@
 
 	import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
 
-	import { goto } from '$app/navigation';
+	import { preloadData } from '$app/navigation';
 	import { base } from '$app/paths';
+
+	import ChapterContent from '$lib/components/ChapterContent.svelte';
 
 	import narrativeMaximizeIcon from '$lib/images/icons/narrative-maximize.svg';
 	import narrativeMinimizeIcon from '$lib/images/icons/narrative-minimize.svg';
@@ -46,7 +48,7 @@
 
 	import styles from '$lib/styles.js';
 
-	let { story, initialViewID = 'intro', initialEraID = null } = $props();
+	let { story, initialViewID = 'intro', initialEraID = null, initialChapterID = null } = $props();
 
 	const dispatch = createEventDispatcher();
 
@@ -124,12 +126,30 @@
 
 	export function onNavigate(event) {
 		console.log(`Maps:onNavigate(event:${JSON.stringify(event.detail)})`);
+
+		const nextChapterID = event.detail.chapterID ?? null;
+		const previousChapterID = activeChapterID;
+
+		// Opening, closing or switching chapters within the same era view leaves the map exactly
+		// as the reader left it (layers, position). Only a real view change, the first navigate,
+		// or re-selecting the current era view (which re-fits the map) does the map work below.
+		const skipMapUpdate =
+			hasNavigated &&
+			event.detail.viewID == activeViewID &&
+			(nextChapterID || previousChapterID);
+
+		hasNavigated = true;
+
 		//console.log(`story: ${JSON.stringify(story)}`);
 		//Updating the current view should automatically change the visibility of the maps?
 		//activeView = story.eras[event.detail.id].view;
 		activeViewID = event.detail.viewID;
 		activeEraID = event.detail.eraID;
 		activeStopID = null; //until we move through the story
+
+		setActiveChapter(nextChapterID);
+
+		if (skipMapUpdate) return;
 		// Change the style of the map?
 		// if (story.views[activeViewID].mapbox)
 		//     map.setStyle(story.views[activeViewID].mapbox.style);
@@ -226,10 +246,139 @@
 
 	let storyNarrative = $state(null); // This variable will hold the reference
 
-	let isNarrativeMinimized = $state(false);
+	let hasNavigated = false;
+
+	/*
+	 * Narrative panel modes:
+	 *   floating  - the original panel floating over the map (map stays interactive)
+	 *   minimized - collapsed to its title
+	 *   expanded  - chapters only: takes up most of the screen, map blurred and inert behind it
+	 */
+	let panelMode = $state(initialChapterID ? 'expanded' : 'floating');
+
+	let isNarrativeMinimized = $derived(panelMode == 'minimized');
+
+	// Switching to or from expanded changes the panel's size in one step (no geometry
+	// transition), so the reading position can be restored straight after layout.
+	let isPanelResizeInstant = $state(false);
+
+	async function setPanelMode(mode) {
+		if (mode == panelMode) return;
+
+		console.log(`Maps:setPanelMode(${panelMode} -> ${mode})`);
+
+		const scrollRatio = getNarrativeScrollRatio();
+
+		isPanelResizeInstant = mode == 'expanded' || panelMode == 'expanded';
+		panelMode = mode;
+
+		await tick();
+
+		if (narrativeViewport && mode != 'minimized') {
+			narrativeViewport.scrollTop = scrollRatio * getNarrativeMaxScrollTop();
+			checkNarrativeScroll();
+		}
+	}
+
+	function getNarrativeScrollRatio() {
+		const maxScrollTop = getNarrativeMaxScrollTop();
+
+		return narrativeViewport && maxScrollTop > 0 ? narrativeViewport.scrollTop / maxScrollTop : 0;
+	}
 
 	function toggleNarrativeSize() {
-		isNarrativeMinimized = !isNarrativeMinimized;
+		setPanelMode(isNarrativeMinimized ? 'floating' : 'minimized');
+	}
+
+	function onWindowKeydown(event) {
+		if (event.key == 'Escape' && panelMode == 'expanded') setPanelMode('floating');
+	}
+
+	/*
+	 * Chapters
+	 */
+	let activeChapterID = $state(initialChapterID);
+
+	let activeChapter = $derived(
+		activeEraID && activeChapterID ? (story.eras[activeEraID]?.chapters?.[activeChapterID] ?? null) : null
+	);
+
+	// The chapter route's load data (chapter, lastChapter, nextChapter, ...), loaded on demand.
+	let chapterData = $state<any>(null);
+	let chapterLoadError = $state<string | null>(null);
+
+	const chapterDataCache = new Map();
+	let chapterLoadToken = 0;
+	let chapterLoadingLink: string | null = null;
+
+	function setActiveChapter(chapterID) {
+		const chapter =
+			activeEraID && chapterID ? (story.eras[activeEraID]?.chapters?.[chapterID] ?? null) : null;
+
+		activeChapterID = chapter ? chapterID : null;
+
+		if (chapter) {
+			// Chapters always open expanded, including when re-selected from the timeline or map.
+			setPanelMode('expanded');
+			loadChapter(chapter);
+		} else {
+			chapterLoadToken++;
+			chapterLoadingLink = null;
+			chapterData = null;
+			chapterLoadError = null;
+
+			if (panelMode == 'expanded') setPanelMode('floating');
+		}
+	}
+
+	async function loadChapter(chapter) {
+		const link = chapter.link;
+
+		if (chapterDataCache.has(link)) {
+			chapterLoadToken++;
+			chapterLoadingLink = null;
+			chapterData = chapterDataCache.get(link);
+			chapterLoadError = null;
+
+			return;
+		}
+
+		// Already loading this chapter (e.g. the same navigation arriving via goto and hashchange).
+		if (chapterLoadingLink == link) return;
+
+		const token = ++chapterLoadToken;
+		chapterLoadingLink = link;
+
+		chapterData = null;
+		chapterLoadError = null;
+
+		console.log(`Maps:loadChapter(${link})`);
+
+		try {
+			// Runs the chapter route's own load (the prerendered data in a static build), so the
+			// map shares one source of chapter content with the standalone chapter pages.
+			const result = await preloadData(`${base}${link}`);
+
+			if (token != chapterLoadToken) return;
+
+			chapterLoadingLink = null;
+
+			if (result.type == 'loaded' && result.status == 200) {
+				const data = { ...result.data, link };
+
+				chapterDataCache.set(link, data);
+				chapterData = data;
+			} else {
+				console.log(`Maps:loadChapter(${link}): unexpected result`, result);
+				chapterLoadError = 'This chapter could not be loaded.';
+			}
+		} catch (error) {
+			if (token != chapterLoadToken) return;
+
+			chapterLoadingLink = null;
+			console.log(`Maps:loadChapter(${link}): failed`, error);
+			chapterLoadError = 'This chapter could not be loaded.';
+		}
 	}
 
 	let projection;
@@ -239,6 +388,9 @@
 	const ZOOM_DURATION = 4500;
 
 	onMount(() => {
+		// Start fetching a deep-linked chapter straight away rather than waiting for the map.
+		if (initialChapterID) setActiveChapter(initialChapterID);
+
 		const initialState = { lng: lng, lat: lat, zoom: zoom };
 
 		console.log(story);
@@ -280,7 +432,9 @@
 			dispatch('ready');
 		});
 
-		if (storyNarrative) {
+		// Created even when the intro narrative isn't on screen yet (e.g. the page opened on a
+		// chapter), so it can be attached when the reader navigates to the intro later.
+		{
 			observer = new IntersectionObserver(
 				(entries) => {
 					entries.forEach((entry) => {
@@ -437,6 +591,8 @@
 
 	$effect(() => {
 		activeViewID;
+		activeChapterID;
+		chapterData;
 
 		(async () => {
 			await tick();
@@ -545,92 +701,109 @@
 		return eraIDs[index - 1];
 	}
 
-	let firstChapterForActiveEra = $derived(
-		activeEraID ? getFirstChapterForEra(activeEraID) : null
-	);
+	function getNextEraID(eraID) {
+		const eraIDs = Object.keys(story.eras);
+		const index = eraIDs.indexOf(eraID);
 
-	function navigateBack() {
-		console.log(`routes/map:navigateBack(activeEraID:${activeEraID})`);
+		if (index < 0 || index >= eraIDs.length - 1) return null;
 
-		if (!activeEraID) return;
+		return eraIDs[index + 1];
+	}
 
-		const previousEraID = getPreviousEraID(activeEraID);
+	function getAdjacentChapter(eraID, chapterID, offset) {
+		const chapters = Object.values(story.eras[eraID]?.chapters ?? {});
+		const index = chapters.findIndex((chapter) => chapter.id == chapterID);
 
-		if (!previousEraID) {
-			console.log(`routes/map:navigateBack(): No previous era. Navigating to intro.`);
+		if (index < 0) return null;
 
-			dispatch('navigate', {
-				viewID: 'intro',
-				eraID: null
-			});
+		return chapters[index + offset] ?? null;
+	}
 
-			return;
+	function chapterDestination(eraID, chapter) {
+		return { viewID: story.eras[eraID].view, eraID: eraID, chapterID: chapter.id };
+	}
+
+	function eraDestination(eraID) {
+		return { viewID: story.eras[eraID].view, eraID: eraID };
+	}
+
+	/*
+	 * Where the panel's "next" button goes, and the label it shows once scrolled to the bottom:
+	 *   intro         -> first era map view
+	 *   era map view  -> that era's first chapter
+	 *   chapter       -> next chapter in the era, otherwise the next era's map view
+	 */
+	function getNextContent(viewID, eraID, chapterID) {
+		if (viewID == 'intro') {
+			return firstEra ? { label: null, destination: eraDestination(firstEraID) } : null;
 		}
+
+		if (!eraID) return null;
+
+		if (chapterID) {
+			const nextChapter = getAdjacentChapter(eraID, chapterID, 1);
+
+			if (nextChapter) {
+				return { label: nextChapter.name, destination: chapterDestination(eraID, nextChapter) };
+			}
+
+			const nextEraID = getNextEraID(eraID);
+
+			return nextEraID
+				? { label: story.eras[nextEraID].name, destination: eraDestination(nextEraID) }
+				: null;
+		}
+
+		const firstChapter = getFirstChapterForEra(eraID);
+
+		return firstChapter
+			? { label: firstChapter.name, destination: chapterDestination(eraID, firstChapter) }
+			: null;
+	}
+
+	/*
+	 * Where the panel's "back" button goes:
+	 *   chapter       -> previous chapter in the era, otherwise the era's map view
+	 *   era map view  -> previous era's last chapter, otherwise the intro
+	 */
+	function getBackDestination(eraID, chapterID) {
+		if (!eraID) return null;
+
+		if (chapterID) {
+			const previousChapter = getAdjacentChapter(eraID, chapterID, -1);
+
+			return previousChapter ? chapterDestination(eraID, previousChapter) : eraDestination(eraID);
+		}
+
+		const previousEraID = getPreviousEraID(eraID);
+
+		if (!previousEraID) return { viewID: 'intro', eraID: null };
 
 		const lastChapter = getLastChapterForEra(previousEraID);
 
-		if (!lastChapter) {
-			console.log(`routes/map:navigateBack(): No last chapter found for era ${previousEraID}`);
+		return lastChapter ? chapterDestination(previousEraID, lastChapter) : eraDestination(previousEraID);
+	}
 
-			return;
-		}
+	let nextContent = $derived(getNextContent(activeViewID, activeEraID, activeChapterID));
 
-		goto(`${base}${lastChapter.link}`);
+	let showNextButton = $derived(isAtBottom && !!nextContent);
+
+	function navigateBack() {
+		const destination = getBackDestination(activeEraID, activeChapterID);
+
+		console.log(`routes/map:navigateBack(): ${JSON.stringify(destination)}`);
+
+		if (destination) dispatch('navigate', destination);
 	}
 
 	function navigateToNextContent() {
-		console.log(
-			`routes/map:navigateToNextContent(activeViewID:${activeViewID}, activeEraID:${activeEraID})`
-		);
+		console.log(`routes/map:navigateToNextContent(): ${JSON.stringify(nextContent)}`);
 
-		/*
-		 * From Intro, go to the first era map view.
-		 */
-		if (activeViewID == 'intro') {
-			const firstEraID = getFirstEraID();
-
-			if (!firstEraID) {
-				console.log(`routes/map:navigateToNextContent(): No first era found`);
-
-				return;
-			}
-
-			const firstEra = story.eras[firstEraID];
-
-			console.log(
-				`routes/map:navigateToNextContent(): Intro to first era ${firstEraID}, view ${firstEra.view}`
-			);
-
-			dispatch('navigate', {
-				viewID: firstEra.view,
-				eraID: firstEraID
-			});
-
-			return;
-		}
-
-		/*
-		 * From an era map view, go to that era's first chapter.
-		 */
-		if (activeEraID) {
-			const firstChapter = getFirstChapterForEra(activeEraID);
-
-			if (!firstChapter) {
-				console.log(`routes/map:navigateToNextContent(): No chapter found for era ${activeEraID}`);
-
-				return;
-			}
-
-			console.log(
-				`routes/map:navigateToNextContent(): Era ${activeEraID} to first chapter ${firstChapter.link}`
-			);
-
-			goto(`${base}${firstChapter.link}`);
-		}
+		if (nextContent) dispatch('navigate', nextContent.destination);
 	}
 
 	function handleDownButtonClick() {
-		if (isAtBottom) {
+		if (showNextButton) {
 			console.log('Next button clicked');
 			navigateToNextContent();
 
@@ -643,6 +816,8 @@
 		});
 	}
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 <div
 	id="map"
@@ -666,100 +841,187 @@
 			<img src="images/fbip_logo_wh.png" alt="Friends of Bushwick Inlet Park Logo" />
 		</div>
 	</div>
-	{#if story.views[activeViewID].story}
-		<div id="story-narrative-container" class:minimized={isNarrativeMinimized}>
-			<button
-				id="story-narrative-minmax-button"
-				onclick={toggleNarrativeSize}
-				aria-label={isNarrativeMinimized ? 'Maximize narrative' : 'Minimize narrative'}
-				title={isNarrativeMinimized ? 'Maximize' : 'Minimize'}
-			>
-				{#if isNarrativeMinimized}
-					<img src={narrativeMaximizeIcon} alt="" />
+	{#snippet eraFooterNav()}
+		<div id="era-footer-nav" class={`era-${activeEraID}`}>
+			<hr />
+			<div id="era-footer-nav-buttons">
+				<button
+					type="button"
+					id="era-footer-back-button"
+					onclick={navigateBack}
+					aria-label="Back"
+				></button>
+			</div>
+		</div>
+	{/snippet}
+
+	{#if activeChapter && panelMode == 'expanded'}
+		<!-- The map stays visible (blurred) behind an expanded chapter; clicking it, or pressing
+		     Escape, drops the chapter back to the floating panel so the map can be used. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div id="map-backdrop" onclick={() => setPanelMode('floating')}></div>
+	{/if}
+	{#if activeChapter || story.views[activeViewID].story}
+		<div
+			id="story-narrative-container"
+			class:minimized={isNarrativeMinimized}
+			class:expanded={panelMode == 'expanded'}
+			class:chapter={!!activeChapter}
+			class:instant-resize={isPanelResizeInstant}
+		>
+			<div id="story-narrative-controls">
+				{#if activeChapter && panelMode == 'expanded'}
+					<button
+						type="button"
+						id="story-narrative-show-map-button"
+						onclick={() => setPanelMode('floating')}
+						title="Show the map (Esc)"
+					>
+						<span id="story-narrative-show-map-icon"></span>
+						Show map
+					</button>
 				{:else}
-					<img src={narrativeMinimizeIcon} alt="" />
+					{#if activeChapter && panelMode == 'floating'}
+						<button
+							type="button"
+							class="story-narrative-control-button"
+							onclick={() => setPanelMode('expanded')}
+							aria-label="Expand chapter"
+							title="Expand"
+						>
+							<svg viewBox="0 0 36 36" aria-hidden="true">
+								<rect x="0.75" y="0.75" width="34.5" height="34.5" rx="17.25" fill="white" />
+								<rect
+									x="0.75"
+									y="0.75"
+									width="34.5"
+									height="34.5"
+									rx="17.25"
+									fill="none"
+									stroke="#8A8A8A"
+									stroke-width="1.5"
+								/>
+								<path
+									d="M20 10.5H25.5V16M25.5 10.5L19.5 16.5M16 25.5H10.5V20M10.5 25.5L16.5 19.5"
+									fill="none"
+									stroke="#8A8A8A"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+						</button>
+					{/if}
+					<button
+						type="button"
+						id="story-narrative-minmax-button"
+						class="story-narrative-control-button"
+						onclick={toggleNarrativeSize}
+						aria-label={isNarrativeMinimized ? 'Maximize narrative' : 'Minimize narrative'}
+						title={isNarrativeMinimized ? 'Maximize' : 'Minimize'}
+					>
+						{#if isNarrativeMinimized}
+							<img src={narrativeMaximizeIcon} alt="" />
+						{:else}
+							<img src={narrativeMinimizeIcon} alt="" />
+						{/if}
+					</button>
 				{/if}
-			</button>
+			</div>
 
 			<div
 				id="story-narrative-viewport"
 				bind:this={narrativeViewport}
 				onscroll={checkNarrativeScroll}
 			>
-				<div id="story-narrative" bind:this={storyNarrative}>
-					<!-- <h1 use:onScroll={onStop}>
-                        {story.views[activeViewID].name}
-                    </h1> -->
-					<h1>
-						{story.views[activeViewID].name}
-					</h1>
-					{@html story.views[activeViewID].introContent}
-
-					{#if activeViewID === 'intro' && firstEra}
-						<div id="start-here">
-							<hr />
-							<div id="start-here-label">START HERE</div>
-							<div id="start-here-era" class={`era-${firstEraID}`}>
-								<NavErasButton
-									eraID={firstEraID}
-									viewID={firstEra.view}
-									active={true}
-									on:navigate={(event) => dispatch('navigate', event.detail)}
-								/>
-								<button
-									type="button"
-									id="start-here-era-label"
-									onclick={navigateToFirstEra}
-								>
-									{firstEra.shortLabel}
-								</button>
-							</div>
+				{#if activeChapter}
+					<div id="chapter-narrative" class={`era-${activeEraID}`}>
+						<div class="chapter-column">
+							{#if chapterData}
+								<ChapterContent chapter={chapterData.chapter} eraID={activeEraID} />
+							{:else}
+								<div class="chapter-placeholder">
+									<div class="chapter-placeholder-era">{story.eras[activeEraID].name}</div>
+									<h1>{activeChapter.name}</h1>
+									{#if chapterLoadError}
+										<p>
+											{chapterLoadError}
+											<a href={`${base}${activeChapter.link}`}>Open the chapter page</a>
+										</p>
+									{:else}
+										<p class="chapter-loading">Loading…</p>
+									{/if}
+								</div>
+							{/if}
+							{@render eraFooterNav()}
 						</div>
-					{/if}
+					</div>
+				{:else}
+					<div id="story-narrative" bind:this={storyNarrative}>
+						<!-- <h1 use:onScroll={onStop}>
+	                        {story.views[activeViewID].name}
+	                    </h1> -->
+						<h1>
+							{story.views[activeViewID].name}
+						</h1>
+						{@html story.views[activeViewID].introContent}
 
-					{#if activeEraID}
-						<div id="era-footer-nav" class={`era-${activeEraID}`}>
-							<hr />
-							<div id="era-footer-nav-buttons">
-								<button
-									type="button"
-									id="era-footer-back-button"
-									onclick={navigateBack}
-									aria-label="Back"
-								></button>
+						{#if activeViewID === 'intro' && firstEra}
+							<div id="start-here">
+								<hr />
+								<div id="start-here-label">START HERE</div>
+								<div id="start-here-era" class={`era-${firstEraID}`}>
+									<NavErasButton
+										eraID={firstEraID}
+										viewID={firstEra.view}
+										active={true}
+										on:navigate={(event) => dispatch('navigate', event.detail)}
+									/>
+									<button
+										type="button"
+										id="start-here-era-label"
+										onclick={navigateToFirstEra}
+									>
+										{firstEra.shortLabel}
+									</button>
+								</div>
 							</div>
-						</div>
-					{/if}
+						{/if}
 
-					<!-- {#each story.views[activeViewID].story as storyElement}
-                            {#if storyElement.type == "h"}
-                                {#if storyElement.stop}
-                                    <h2 use:onScroll={onStop} data-id={storyElement.stop}>{@html storyElement.text}</h2>
-                                {:else}
-                                    <h2>{@html storyElement.text}</h2>
-                                {/if}
-                            {:else if storyElement.type == "p"}
-                                <p>{@html storyElement.text}</p>
-                            {/if}
-                        {/each} -->
-				</div>
+						{#if activeEraID}
+							{@render eraFooterNav()}
+						{/if}
+
+						<!-- {#each story.views[activeViewID].story as storyElement}
+	                            {#if storyElement.type == "h"}
+	                                {#if storyElement.stop}
+	                                    <h2 use:onScroll={onStop} data-id={storyElement.stop}>{@html storyElement.text}</h2>
+	                                {:else}
+	                                    <h2>{@html storyElement.text}</h2>
+	                                {/if}
+	                            {:else if storyElement.type == "p"}
+	                                <p>{@html storyElement.text}</p>
+	                            {/if}
+	                        {/each} -->
+					</div>
+				{/if}
 			</div>
 			{#if !isNarrativeMinimized}
 				<button
 					type="button"
 					id="story-narrative-button-down"
 					class={activeEraID ? `era-${activeEraID}` : ''}
-					class:next-button={isAtBottom && !activeEraID}
-					class:era-next-button={isAtBottom && !!activeEraID}
+					class:next-button={showNextButton && !activeEraID}
+					class:era-next-button={showNextButton && !!activeEraID}
 					onclick={handleDownButtonClick}
-					aria-label={isAtBottom
-						? activeEraID && firstChapterForActiveEra
-							? `Next: ${firstChapterForActiveEra.name}`
+					aria-label={showNextButton
+						? nextContent?.label
+							? `Next: ${nextContent.label}`
 							: 'Next'
 						: 'Scroll down'}
 				>
-					{#if isAtBottom && activeEraID && firstChapterForActiveEra}
-						<span id="story-narrative-button-down-label">{firstChapterForActiveEra.name}</span>
+					{#if showNextButton && activeEraID && nextContent?.label}
+						<span id="story-narrative-button-down-label">{nextContent.label}</span>
 					{/if}
 					<span id="story-narrative-button-down-icon"></span>
 				</button>
@@ -829,11 +1091,17 @@
 		display: none;
 	}
 
-	#story-narrative-minmax-button {
+	#story-narrative-controls {
 		position: absolute;
 		top: 8px;
 		right: 12px;
 		z-index: 1000;
+		display: flex;
+		flex-direction: row;
+		gap: 6px;
+	}
+
+	.story-narrative-control-button {
 		width: 30px;
 		height: 30px;
 		padding: 0;
@@ -842,10 +1110,182 @@
 		cursor: pointer;
 	}
 
-	#story-narrative-minmax-button img {
+	.story-narrative-control-button img,
+	.story-narrative-control-button svg {
 		display: block;
 		width: 100%;
 		height: 100%;
+	}
+
+	#story-narrative-show-map-button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding: 0 16px 0 12px;
+		border: 1.5px solid #8a8a8a;
+		border-radius: 18px;
+		background-color: white;
+		color: #4e4e4e;
+		font-family: inherit;
+		font-size: 0.85em;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	#story-narrative-show-map-button:hover {
+		background-color: #f2f2f2;
+	}
+
+	/* A small "collapse" glyph: two corners pointing inwards. */
+	#story-narrative-show-map-icon {
+		width: 16px;
+		height: 16px;
+		background:
+			linear-gradient(#8a8a8a, #8a8a8a) 0 5px / 7px 2px no-repeat,
+			linear-gradient(#8a8a8a, #8a8a8a) 5px 0 / 2px 7px no-repeat,
+			linear-gradient(#8a8a8a, #8a8a8a) 9px 9px / 7px 2px no-repeat,
+			linear-gradient(#8a8a8a, #8a8a8a) 9px 9px / 2px 7px no-repeat;
+	}
+
+	/*
+	 * Expanded chapter: the panel takes up most of the screen, leaving the map visible (blurred,
+	 * and inert) around it so it's clear the chapter sits on top of the map.
+	 */
+	#map-backdrop {
+		position: absolute;
+		inset: 0;
+		z-index: 998;
+		background-color: rgba(255, 255, 255, 0.25);
+		-webkit-backdrop-filter: blur(3px);
+		backdrop-filter: blur(3px);
+		cursor: zoom-out;
+		animation: fade-in 0.2s ease;
+	}
+
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	#story-narrative-container.instant-resize {
+		transition: none;
+	}
+
+	#story-narrative-container.expanded {
+		top: 40px;
+		bottom: 145px;
+		height: auto;
+		box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+	}
+
+	#story-narrative-container.expanded #story-narrative-viewport {
+		opacity: 1;
+		background-color: rgba(255, 255, 255, 0.97);
+		padding: 10px 20px;
+	}
+
+	/* Chapter content sizing (see ChapterContent.svelte): compact in the floating panel,
+	   closer to the standalone chapter page when expanded. */
+	#chapter-narrative {
+		--chapter-font-size: 16px;
+		--chapter-figure-spacing: 30px;
+		--chapter-text-inset: 0;
+		padding: 5px 10px;
+	}
+
+	#story-narrative-container.expanded #chapter-narrative {
+		--chapter-font-size: 18px;
+		--chapter-figure-spacing: 60px;
+		--chapter-text-inset: 5%;
+	}
+
+	.chapter-column {
+		max-width: 900px;
+		margin: 0 auto;
+	}
+
+	/* Keeps the panel controls clear of the chapter's era label and title. */
+	#chapter-narrative :global(.chapter-context),
+	.chapter-placeholder {
+		margin-top: 0;
+		padding-right: 45px;
+	}
+
+	#story-narrative-container.expanded #chapter-narrative :global(.chapter-context),
+	#story-narrative-container.expanded .chapter-placeholder {
+		margin-top: 15px;
+		padding-right: 130px;
+	}
+
+	.chapter-placeholder h1 {
+		font-size: 2em;
+		font-weight: 600;
+		line-height: 1;
+	}
+
+	.chapter-placeholder-era {
+		font-size: 0.8em;
+		line-height: 1;
+	}
+
+	.chapter-placeholder p {
+		margin-top: 30px;
+		color: #707070;
+	}
+
+	.chapter-loading {
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+
+	@keyframes pulse {
+		50% {
+			opacity: 0.4;
+		}
+	}
+
+	#chapter-narrative.era-pre-1600s .chapter-placeholder {
+		color: var(--color-era-1);
+	}
+
+	#chapter-narrative.era-early-european-settlement .chapter-placeholder {
+		color: var(--color-era-2);
+	}
+
+	#chapter-narrative.era-urban-industrial .chapter-placeholder {
+		color: var(--color-era-3);
+	}
+
+	#chapter-narrative.era-deindustrialization .chapter-placeholder {
+		color: var(--color-era-4);
+	}
+
+	#chapter-narrative.era-the-future .chapter-placeholder {
+		color: var(--color-era-5);
+	}
+
+	/* Minimized chapter: title only. */
+	#story-narrative-container.minimized #chapter-narrative {
+		max-height: 55px;
+		overflow: hidden;
+	}
+
+	#story-narrative-container.minimized #chapter-narrative :global(.chapter-era-label),
+	#story-narrative-container.minimized #chapter-narrative :global(.chapter-headline-figure),
+	#story-narrative-container.minimized #chapter-narrative :global(.chapter-body),
+	#story-narrative-container.minimized #chapter-narrative .chapter-placeholder-era,
+	#story-narrative-container.minimized #chapter-narrative .chapter-placeholder p,
+	#story-narrative-container.minimized #chapter-narrative #era-footer-nav {
+		display: none;
+	}
+
+	#story-narrative-container.minimized #chapter-narrative :global(h1),
+	#story-narrative-container.minimized .chapter-placeholder h1 {
+		font-size: 1.6em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	#story-narrative-viewport {
@@ -1144,6 +1584,22 @@
 			height: 60%;
 			width: 30%;
 			min-width: 250px;
+		}
+
+		/* Clear of the era buttons on the left and the timeline at the bottom, with a strip
+		   of map showing on every side. */
+		#story-narrative-container.expanded {
+			top: 90px;
+			left: 110px;
+			right: 60px;
+			bottom: 150px;
+			width: auto;
+			height: auto;
+			border-radius: 15px;
+		}
+
+		#story-narrative-container.expanded #story-narrative-viewport {
+			padding: 20px 40px;
 		}
 
 		#story-narrative-viewport {

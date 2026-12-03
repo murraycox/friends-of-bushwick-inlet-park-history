@@ -43,6 +43,7 @@
 		console.log(`NavTimeline:onNavigate(event:${JSON.stringify(event.detail)})`);
 
 		activeEraID = event.detail.eraID;
+		activeChapterID = event.detail.chapterID ?? null;
 
 		recalculateActiveChapters();
 		redrawTimeline();
@@ -158,7 +159,18 @@
 		const chapter = activeEraID
 			? Object.values(eras[activeEraID]?.chapters ?? {}).find((chapter) => chapter.id == id)
 			: null;
-		if (chapter?.link) window.location = base + chapter.link;
+		if (!chapter) return;
+
+		if (navigateWithinMap) {
+			// Open the chapter in the map's panel instead of leaving the map.
+			dispatch('navigate', {
+				viewID: eras[activeEraID].view,
+				eraID: activeEraID,
+				chapterID: chapter.id
+			});
+		} else if (chapter.link) {
+			window.location = base + chapter.link;
+		}
 	}
 
 	function onEraClick(id) {
@@ -265,7 +277,8 @@
 								eraOrActiveChapter.id == activeChapterID}
 							class:current-era={eraOrActiveChapter.type == 'era' &&
 								eraOrActiveChapter.id == activeEraID &&
-								navigateWithinMap}
+								navigateWithinMap &&
+								!activeChapterID}
 							stroke-width="1"
 							stroke="#707070"
 							onmouseover={() => onMouseOver(eraOrActiveChapter)}
@@ -293,6 +306,9 @@
 		width: 210px; /* calc(30%); */
 		/* box-sizing: border-box; */
 		height: 95px;
+		/* Above the map's expanded-chapter backdrop (z-index 998) and panel (999), so the
+		   timeline stays visible and clickable while a chapter is open over the map. */
+		z-index: 1000;
 	}
 
 	#timeline-container.collapsed {
