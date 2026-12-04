@@ -10,6 +10,7 @@
 	import narrativeMinimizeIcon from '$lib/images/icons/narrative-minimize.svg';
 
 	import NavErasButton from '$lib/components/NavErasButton.svelte';
+	import AboutDialog from '$lib/components/AboutDialog.svelte';
 
 	import { geoAlbers, geoMercator, geoPath } from 'd3';
 	import * as d3 from 'd3';
@@ -42,7 +43,10 @@
 
 	import styles from '$lib/styles.js';
 
-	let { story, initialViewID = 'intro', initialEraID = null } = $props();
+	let { story, about = null, initialViewID = 'intro', initialEraID = null } = $props();
+
+	/** About button element (from AboutDialog), moved into a bottom-right Mapbox control */
+	let aboutButton = $state(/** @type {HTMLButtonElement | undefined} */ (undefined));
 
 	const dispatch = createEventDispatcher();
 
@@ -321,6 +325,25 @@
 			zoom: initialState.zoom,
 			logoPosition: 'bottom-right'
 		});
+
+		// Put the About button in a bottom-right Mapbox control. Mapbox stacks bottom controls
+		// added later above earlier ones, so it sits directly above the Mapbox logo with the
+		// same right margin, and stays there however the attribution resizes.
+		if (aboutButton) {
+			const button = aboutButton;
+			map.addControl(
+				{
+					onAdd() {
+						const container = document.createElement('div');
+						container.className = 'mapboxgl-ctrl about-ctrl';
+						container.appendChild(button);
+						return container;
+					},
+					onRemove() {}
+				},
+				'bottom-right'
+			);
+		}
 
 		map.on('styleimagemissing', onStyleImageMissing);
 
@@ -934,6 +957,9 @@
 		</div>
 	{/if}
 	<div class="map" bind:this={mapContainer}></div>
+	{#if about}
+		<AboutDialog page={about} bind:button={aboutButton} />
+	{/if}
 </div>
 
 <style>
@@ -1161,6 +1187,28 @@
 	:global(.view-intro #story-narrative h2),
 	.view-intro #era-long-label {
 		color: var(--color-intro) !important;
+	}
+
+	/* Era color for the About button and popup; the intro has no era, so it falls back to grey */
+	#map.era-pre-1600s {
+		--era-color: var(--color-era-1);
+	}
+	#map.era-early-european-settlement {
+		--era-color: var(--color-era-2);
+	}
+	#map.era-urban-industrial {
+		--era-color: var(--color-era-3);
+	}
+	#map.era-deindustrialization {
+		--era-color: var(--color-era-4);
+	}
+	#map.era-the-future {
+		--era-color: var(--color-era-5);
+	}
+
+	/* About button control (see onMount); sized in em, shrinking in proportion like the chapter footer */
+	:global(.about-ctrl) {
+		font-size: clamp(13px, 1.4vw, 18px);
 	}
 
 	/* Styles for .era-pre-colonial */

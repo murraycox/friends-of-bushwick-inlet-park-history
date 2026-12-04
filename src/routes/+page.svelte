@@ -253,6 +253,7 @@
 <MapsMapbox
 	bind:this={maps}
 	{story}
+	about={data.about}
 	{initialViewID}
 	{initialEraID}
 	on:ready={onMapReady}
