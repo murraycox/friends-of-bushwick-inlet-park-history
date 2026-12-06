@@ -12,6 +12,7 @@
 	import narrativeMinimizeIcon from '$lib/images/icons/narrative-minimize.svg';
 
 	import NavErasButton from '$lib/components/NavErasButton.svelte';
+	import AboutDialog from '$lib/components/AboutDialog.svelte';
 
 	import { geoAlbers, geoMercator, geoPath } from 'd3';
 	import * as d3 from 'd3';
@@ -44,7 +45,10 @@
 
 	import styles from '$lib/styles.js';
 
-	let { story, initialViewID = 'intro', initialEraID = null, initialChapterID = null } = $props();
+	let { story, about = null, initialViewID = 'intro', initialEraID = null, initialChapterID = null } = $props();
+
+	/** About button element (from AboutDialog), moved into a bottom-right Mapbox control */
+	let aboutButton = $state(/** @type {HTMLButtonElement | undefined} */ (undefined));
 
 	const dispatch = createEventDispatcher();
 
@@ -470,8 +474,31 @@
 			style: story.baseMap.mapbox.style, //'mapbox://styles/fbip/cm03wuvt700av01qve4td1x0q', //story.views.intro.mapbox.style, // `mapbox://styles/fbip/clyhpvk0l01mp01qohk3w15tr`,
 			center: [initialState.lng, initialState.lat],
 			zoom: initialState.zoom,
+			// Keep the map on North Brooklyn: no panning or zooming out beyond this box. It
+			// covers every view/stop extent in story.json, with extra room to the east so
+			// fitBounds can still shift extents left of the narrative panel.
+			maxBounds: MAX_BOUNDS,
 			logoPosition: 'bottom-right'
 		});
+
+		// Put the About button in a bottom-right Mapbox control. Mapbox stacks bottom controls
+		// added later above earlier ones, so it sits directly above the Mapbox logo with the
+		// same right margin, and stays there however the attribution resizes.
+		if (aboutButton) {
+			const button = aboutButton;
+			map.addControl(
+				{
+					onAdd() {
+						const container = document.createElement('div');
+						container.className = 'mapboxgl-ctrl about-ctrl';
+						container.appendChild(button);
+						return container;
+					},
+					onRemove() {}
+				},
+				'bottom-right'
+			);
+		}
 
 		map.on('styleimagemissing', onStyleImageMissing);
 
@@ -613,6 +640,12 @@
 			{ padding: getMapPadding() }
 		);
 	}
+
+	// [[west, south], [east, north]]
+	const MAX_BOUNDS: [[number, number], [number, number]] = [
+		[-74.005, 40.675],
+		[-73.85, 40.752]
+	];
 
 	const MAP_PADDING_GAP = 20;
 	const HEADER_HEIGHT = 75;
@@ -1194,6 +1227,9 @@
 		</div>
 	{/if}
 	<div class="map" bind:this={mapContainer}></div>
+	{#if about}
+		<AboutDialog page={about} bind:button={aboutButton} />
+	{/if}
 </div>
 
 <style>
@@ -1267,8 +1303,8 @@
 	}
 
 	.story-narrative-control-button {
-		width: 30px;
-		height: 30px;
+		width: 36px;
+		height: 36px;
 		padding: 0;
 		border: none;
 		background: none;
@@ -1472,21 +1508,21 @@
 		padding: 5px 10px;
 	}
 
-	/* The circle's corner radius (24px, i.e. height / 2) never changes: only
+	/* The circle's corner radius (18px, i.e. height / 2) never changes: only
 	   width/padding/color animate, so it always reads as the same "capsule"
 	   whether it's a plain circle or expanded into a labeled pill. */
 	/* right/bottom mirror era-footer-back-button's left/bottom offset exactly
 	   (viewport padding + narrative padding), so the two buttons sit level
 	   with each other once scrolled to the bottom. */
 	#story-narrative-button-down {
-		height: 48px;
-		width: 48px;
+		height: 36px;
+		width: 36px;
 		position: absolute;
 		right: 21px;
 		bottom: 17px;
 		background-color: white;
-		border: 1.5px solid #9d9d9d;
-		border-radius: 24px;
+		border: 1.5px solid var(--color-icon-grey);
+		border-radius: 18px;
 		padding: 0;
 		display: flex;
 		align-items: center;
@@ -1501,28 +1537,30 @@
 			border-color 0.25s ease;
 	}
 
-	/* Same left.svg glyph used by era-footer-back-button (unmirrored) reused
-	   here for both the scroll-down indicator and the era "next" state, via
-	   CSS mask so it can be rotated and recolored instead of swapping image
-	   files. Rotating -90deg turns "left" into "down"; rotating -180deg turns
-	   "left" into "right" (the glyph is vertically symmetric, so -180deg reads
+	/* A left-pointing arrow (arrow.svg, the designer's 36px down/right arrow) used
+	   for both the scroll-down indicator and the era "next" state, via CSS mask
+	   so it can be rotated and recolored instead of swapping image files.
+	   Rotating -90deg turns "left" into "down"; rotating -180deg turns "left"
+	   into "right" (the glyph is vertically symmetric, so -180deg reads
 	   identically to +180deg/a horizontal mirror, but keeps both states within
-	   90deg of each other so the transition animates the short way). */
+	   90deg of each other so the transition animates the short way). Drawn at
+	   arrow.svg's own size (21.3px box, 1.5px line), as in the 36px design. */
 	#story-narrative-button-down-icon {
 		position: absolute;
 		top: 50%;
-		right: 14px;
-		width: 20px;
-		height: 20px;
-		background-color: #9d9d9d;
-		-webkit-mask-image: url($lib/images/icons/left.svg);
-		mask-image: url($lib/images/icons/left.svg);
+		/* centred in the 33px padding box: (33 - 21.3) / 2 */
+		right: 5.85px;
+		width: 21.3px;
+		height: 21.3px;
+		background-color: var(--color-icon-grey);
+		-webkit-mask-image: url($lib/images/icons/arrow.svg);
+		mask-image: url($lib/images/icons/arrow.svg);
 		-webkit-mask-repeat: no-repeat;
 		mask-repeat: no-repeat;
 		-webkit-mask-position: center;
 		mask-position: center;
-		-webkit-mask-size: 20px;
-		mask-size: 20px;
+		-webkit-mask-size: 21.3px;
+		mask-size: 21.3px;
 		transform: translateY(-50%) rotate(-90deg);
 		transition:
 			transform 0.25s ease,
@@ -1537,25 +1575,29 @@
 
 	#story-narrative-button-down.era-next-button #story-narrative-button-down-icon {
 		background-color: white;
-		right: 20px;
+		right: 12px;
 	}
 
 	/* Era views: instead of just rotating, the same button widens, takes on the
 	   era color and swaps in the next chapter name once scrolled to the bottom. */
 	#story-narrative-button-down.era-next-button {
 		width: auto;
-		min-width: 48px;
+		min-width: 36px;
 		max-width: 280px;
-		padding-left: 20px;
-		padding-right: 50px;
+		padding-left: 16px;
+		padding-right: 42px;
 		border-color: transparent;
 	}
 
 	#story-narrative-button-down-label {
 		color: white;
 		font-weight: 700;
-		font-size: 0.85em;
-		white-space: nowrap;
+		font-size: 0.75em;
+		/* Long chapter names wrap onto a second line (sized to fit the 36px button)
+		   rather than running under the arrow icon. */
+		line-height: 1.1;
+		text-align: left;
+		white-space: normal;
 	}
 
 	#story-narrative-button-down.era-pre-1600s.era-next-button {
@@ -1599,6 +1641,28 @@
 	:global(.view-intro #story-narrative h2),
 	.view-intro #era-long-label {
 		color: var(--color-intro) !important;
+	}
+
+	/* Era color for the About button and popup; the intro has no era, so it falls back to grey */
+	#map.era-pre-1600s {
+		--era-color: var(--color-era-1);
+	}
+	#map.era-early-european-settlement {
+		--era-color: var(--color-era-2);
+	}
+	#map.era-urban-industrial {
+		--era-color: var(--color-era-3);
+	}
+	#map.era-deindustrialization {
+		--era-color: var(--color-era-4);
+	}
+	#map.era-the-future {
+		--era-color: var(--color-era-5);
+	}
+
+	/* About button control (see onMount); sized in em, shrinking in proportion like the chapter footer */
+	:global(.about-ctrl) {
+		font-size: clamp(13px, 1.4vw, 18px);
 	}
 
 	/* Styles for .era-pre-colonial */
@@ -1706,15 +1770,27 @@
 
 	#era-footer-back-button {
 		flex: 0 0 auto;
-		width: 48px;
-		height: 48px;
+		position: relative;
+		width: 36px;
+		height: 36px;
 		border-radius: 50%;
 		border: none;
 		cursor: pointer;
-		background-repeat: no-repeat;
-		background-position: center;
-		background-size: 20px;
-		background-image: url($lib/images/icons/left.svg);
+	}
+
+	/* Same arrow.svg as the down/next button, at the same size, masked so it draws in
+	   white on top of the era-colour circle. */
+	#era-footer-back-button::before {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 21.3px;
+		height: 21.3px;
+		transform: translate(-50%, -50%);
+		background-color: white;
+		-webkit-mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
+		mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
 	}
 
 	#era-footer-nav.era-pre-1600s #era-footer-back-button {

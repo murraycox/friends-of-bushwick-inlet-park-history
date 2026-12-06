@@ -254,6 +254,7 @@
 <MapsMapbox
 	bind:this={maps}
 	{story}
+	about={data.about}
 	{initialViewID}
 	{initialEraID}
 	{initialChapterID}

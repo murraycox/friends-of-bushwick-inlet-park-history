@@ -6,6 +6,7 @@ import { BLOCKS, INLINES } from '@contentful/rich-text-types';
 import { documentToHtmlString } from '@contentful/rich-text-html-renderer';
 
 import contentfulFetch from '$lib/contentful-fetch';
+import fetchPage from '$lib/server/contentful-page';
 import captionToHtml from '$lib/caption-to-html';
 
 //https://github.com/mapbox/mapbox-sdk-js/tree/main
@@ -157,6 +158,11 @@ export async function load({ params }) {
 	//update the story with eraIntroContent
 	items.forEach((era) => {
 		console.log(`era: id: ${era.id}`);
+		// Skip CMS eras with no matching view in story.json (e.g. stray entries), rather than crash
+		if (!story.views[era.id]) {
+			console.warn(`WARNING: CMS era "${era.id}" has no view in story.json; skipping`);
+			return;
+		}
 		// story.views[era.id].introContent = era.introContent;
 		// convert content to HTML
 		if (era.introContent) {
@@ -169,6 +175,7 @@ export async function load({ params }) {
 	});
 
 	return {
-		story: story
+		story: story,
+		about: await fetchPage('about')
 	};
 }

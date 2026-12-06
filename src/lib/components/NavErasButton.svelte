@@ -80,16 +80,21 @@
 
     .story-navigation-button {
         background-color: white;
-        border: 1px solid lightgrey;
+        border: 1.25px solid var(--color-icon-grey);
+        /* Icons are drawing-only SVGs (no circle): centre each one and fit it inside the same
+           square, so tall/wide drawings and slightly different export sizes all line up. */
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 70% 70%;
     }
 
     /* Styles for .era-pre-colonial */
     .era-pre-1600s .story-navigation-button {
         background-image: url($lib/images/icons/era1_icon_grey.svg);
-        border-color: #5199C7;
     }
     .era-pre-1600s.active .story-navigation-button, .era-pre-1600s:hover .story-navigation-button {
-        background-image: url($lib/images/icons/era1_icon_5199C7_inverted.svg);
+        background-image: url($lib/images/icons/era1_icon_white.svg);
+        border-color: #5199C7;
     }
 
     .story-navigation-button-and-label.era-pre-1600s, .era-pre-1600s.active .story-navigation-button, .era-pre-1600s:hover .story-navigation-button {
@@ -102,7 +107,7 @@
     }
     
     .era-early-european-settlement.active .story-navigation-button, .era-early-european-settlement:hover .story-navigation-button {
-        background-image: url($lib/images/icons/era2_icon_70AC00_inverted.svg);
+        background-image: url($lib/images/icons/era2_icon_white.svg);
         border-color: #70AC00;
     }
 
@@ -116,7 +121,7 @@
     }
     
     .era-urban-industrial.active .story-navigation-button, .era-urban-industrial:hover .story-navigation-button {
-        background-image: url($lib/images/icons/era3_icon_9762AF_inverted.svg);
+        background-image: url($lib/images/icons/era3_icon_white.svg);
         border-color: #9762AF;
     }
 
@@ -130,7 +135,7 @@
     }
     
     .era-deindustrialization:hover .story-navigation-button {
-        background-image: url($lib/images/icons/era4_icon_D0B000_inverted.svg);
+        background-image: url($lib/images/icons/era4_icon_white.svg);
         border-color: #D0B000;
     }
 
@@ -143,7 +148,7 @@
         background-image: url($lib/images/icons/era5_icon_grey.svg);
     }
     .era-the-future.active .story-navigation-button, .era-the-future:hover .story-navigation-button {
-        background-image: url($lib/images/icons/era5_icon_E36900_inverted.svg);
+        background-image: url($lib/images/icons/era5_icon_white.svg);
         border-color: #E36900;
     }
 
@@ -161,17 +166,17 @@
     .story-navigation-button-and-label {
         /* display: block; */
         background-color: white;
-        border-radius: 22.5px;
+        border-radius: 18px;
         width: fit-content;
-        /* height: 35px; */
+        /* height: 36px; */
     }
 
     .story-navigation-button {
         background-color: white;
         border-radius: 50%;
-        width: 35px;
-        height: 35px;
-        line-height: 35px;
+        width: 36px;
+        height: 36px;
+        line-height: 36px;
         cursor: pointer;
         text-align: center;
         color: #8D8E8E;
@@ -181,8 +186,8 @@
     }
 
     .story-navigation-label{
-        height: 35px;
-        line-height: 35px;
+        height: 36px;
+        line-height: 36px;
         color: white;
         font-size: 10px;
         font-weight: bold;
@@ -190,9 +195,9 @@
     }
 
     .story-navigation-label{
-        border-radius: 17.5px;
-        height: 35px;
-        width: 35px;
+        border-radius: 18px;
+        height: 36px;
+        width: 36px;
         padding: 0 10px;
     }
 

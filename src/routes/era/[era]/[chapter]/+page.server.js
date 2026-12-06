@@ -4,6 +4,7 @@ import { BLOCKS, INLINES } from '@contentful/rich-text-types';
 import { documentToHtmlString } from '@contentful/rich-text-html-renderer';
 
 import contentfulFetch from '$lib/contentful-fetch';
+import fetchPage from '$lib/server/contentful-page';
 import captionToHtml from '$lib/caption-to-html';
 
 import story from '$lib/data/story.json';
@@ -84,7 +85,7 @@ export async function load({ params }) {
     //   message: "Content not found in the CMS",
     // })
     console.log(`WARNING: No content found in CMS, for era: ${params.era}; chapter: ${params.chapter}`)
-    return {chapter: {era: {name: `${params.era}`}, name: `${params.era}/${params.chapter}`, content: `No content found in CMS, for era: ${params.era}; chapter: ${params.chapter}`}};
+    return {about: await fetchPage('about'), chapter: {era: {name: `${params.era}`}, name: `${params.era}/${params.chapter}`, content: `No content found in CMS, for era: ${params.era}; chapter: ${params.chapter}`}};
   };
 
   const chapterData = items[0];
@@ -191,6 +192,7 @@ export async function load({ params }) {
   const nextEra = thisEraIndex == eraIDs.length - 1 ? null : story.eras[eraIDs[thisEraIndex + 1]];
 
   return {
+    about: await fetchPage('about'),
     chapter: chapterData,
     lastChapter: lastChapter,
     nextChapter: nextChapter,

@@ -5,6 +5,8 @@
 
 	import NavEras from '$lib/components/NavEras.svelte';
 	import NavTimeline from '$lib/components/NavTimeline.svelte';
+	import AboutDialog from '$lib/components/AboutDialog.svelte';
+	import FbipLogo from '$lib/components/FbipLogo.svelte';
 
 	import ChapterContent from '$lib/components/ChapterContent.svelte';
 
@@ -42,7 +44,18 @@
 			</div>
 		</div>
 	</div>
-	<div class="story-narrative-footer"></div>
+	<div id="story-footer">
+		<!-- The pattern is drawn with a CSS mask, so the button and logo sit on top of it as siblings -->
+		<div class="story-narrative-footer"></div>
+		<div id="story-footer-overlay">
+			{#if data.about}
+				<AboutDialog page={data.about} />
+			{/if}
+			<a id="story-footer-logo" href={base + '/'} aria-label="Friends of Bushwick Inlet Park: back to the start">
+				<FbipLogo />
+			</a>
+		</div>
+	</div>
 </div>
 <NavTimeline
 	eras={story.eras}
@@ -88,18 +101,26 @@
 		align-items: center;
 	}
 
-	#button-left {
-		height: 24px;
-		width: 22px;
-		background-image: url($lib/images/icons/left.svg);
-		margin: 5px 10px 5px 0;
+	/* Same arrow.svg as the map panel's buttons, masked so it draws in white on the pill.
+	   21.3px arrow + 7.35px above and below makes the pill 36px tall, like those buttons. */
+	#button-left,
+	#button-right {
+		flex: 0 0 auto;
+		width: 21.3px;
+		height: 21.3px;
+		background-color: white;
+		-webkit-mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
+		mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
 	}
 
+	#button-left {
+		margin: 7.35px 10px 7.35px 0;
+	}
+
+	/* arrow.svg points left; turn it to point right */
 	#button-right {
-		height: 24px;
-		width: 26px;
-		background-image: url($lib/images/icons/right.svg);
-		margin: 5px 0 5px 10px;
+		margin: 7.35px 0 7.35px 10px;
+		transform: rotate(180deg);
 	}
 
 	#story-narrative-content,
@@ -108,8 +129,51 @@
 		font-family: 'Public Sans', sans-serif;
 	}
 
-	.story-narrative-footer {
+	/* Era color for the footer button/logo and About popup */
+	.era-pre-1600s {
+		--era-color: var(--color-era-pre-1600s);
+	}
+	.era-early-european-settlement {
+		--era-color: var(--color-era-early-european-settlement);
+	}
+	.era-urban-industrial {
+		--era-color: var(--color-era-urban-industrial);
+	}
+	.era-deindustrialization {
+		--era-color: var(--color-era-4);
+	}
+	.era-the-future {
+		--era-color: var(--color-era-5);
+	}
+
+	#story-footer {
+		position: relative;
 		margin-top: 80px;
+	}
+
+	/* Bottom-right of the footer, mirroring the timeline pill on the bottom-left (NavTimeline):
+	   left 20px; bottom 21px = container bottom 10px + svg bottom 10px + TIMELINE_MARGIN_BOTTOM 1px.
+	   The footer ends the page, so this lines up with the timeline when scrolled to the bottom.
+	   Everything is sized in em (Figma: 18px), so the font-size clamp shrinks the button and
+	   logo in proportion on small screens. */
+	#story-footer-overlay {
+		position: absolute;
+		right: 20px;
+		bottom: 21px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 1em;
+		font-size: clamp(13px, 1.4vw, 18px);
+	}
+
+	#story-footer-logo {
+		display: block;
+		width: 8.889em; /* 160px at 18px */
+		color: var(--era-color, grey);
+	}
+
+	.story-narrative-footer {
 		height: 400px;
 		width: 100%;
 		/* background-image: url("../images/brick_pattern_2.svg"); */
