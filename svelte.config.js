@@ -7,8 +7,9 @@ const config = {
 	kit: {
 		adapter: adapter({ 
 			fallback: '404.html', //undefined
-			pages: 'build',
-			assets: 'build',
+			// BUILD_DIR lets a branch build into a subfolder for preview, e.g. preview/chapters-on-map
+			pages: process.env.BUILD_DIR ?? 'build',
+			assets: process.env.BUILD_DIR ?? 'build',
 			precompress: false,
 			strict: true
 		}),
