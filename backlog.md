@@ -16,7 +16,35 @@
   `onNavigate`. To test: open `#/view/the-future`, go to the intro, scroll, and check the map
   moves to each stop. The `chapters-on-map` branch already has the first half of the fix.
 
+## Content
+
+- **Rename the eras in Contentful** — the map now uses the new era titles from `story.json`
+  ("Indigenous Era", "From Bushwick to Williamsburgh", "The Eastern District of Brooklyn"), but
+  the chapter pages (`src/routes/era/[era]/[chapter]/+page.svelte`) show the era name from
+  Contentful, which still has the old names.
+
+## Design questions (for the designer)
+
+- **Are all buttons meant to be 36px?** Her Figma buttons are labelled 36px, so on 2026-12-05 the
+  sidebar era buttons, the narrative panel's ×/+, down/next and back buttons, the "next chapter"
+  pill and the chapter-page pills were all set to 36px (down/next and back were 48px; the
+  chapter title in the pill now uses a smaller font to fit two lines). Confirm, or give sizes.
+- **Intro button icon** — the designer exported an Intro icon (`intro_36.svg`, not kept in the
+  repo); the Intro button in `NavErasButton.svelte` is still text. Should it use an icon? If so,
+  export it drawing-only like the era icons.
+- **Panel heading uses the new era titles too** — the request was for the map header and the
+  timeline hover; the narrative panel's `<h1>` (the view `name` in `story.json`) was changed as
+  well so it doesn't show the old title. Confirm that's wanted.
+- **"Williamsburg & Greenpoint Industrialize" hover is subtle** — `h-poly-era-3` (Mapbox Studio,
+  urban-industrial style) uses the light `lines_purple` pattern for it; the other era-3 chapters
+  use heavier patterns. Pick a stronger one if it should stand out as much.
+
 ## Cleanup
+
+- **Match era-3 hover patterns on `chapter`, not `label`** — `h-poly-era-3` in Mapbox Studio picks
+  its fill pattern by the feature's `label`, so renaming a label silently breaks the hover
+  highlight (this happened with "Williamsburg & Greenpoint Industrialize"). `poly-era-3` already
+  matches on `chapter`, which is stable.
 
 - **Remove or gate h-layer debug logging** — `logInteractiveLayerChapters` in
   `src/lib/components/MapsMapbox.svelte` (called on map `idle` after navigation) prints a 🐛
@@ -31,6 +59,10 @@
   right.
 
 ## Features
+
+- **Era 4 "selected" icon** — in `NavErasButton.svelte`, `.era-deindustrialization` only switches
+  to its white icon on hover; unlike the other eras it has no `.active` rule. Add one when era 4
+  gets its map view.
 
 - **Highlight map features from the timeline** — `src/lib/components/NavTimeline.svelte`
   (`TODO highlight matching features on the map`).

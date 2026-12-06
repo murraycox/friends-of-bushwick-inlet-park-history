@@ -384,7 +384,6 @@
 		text-align: center;
 		height: 43px;
 		width: 100px;
-		border: 1px solid #53a3d5;
 		border-radius: 10px;
 		font-size: 0.6em;
 		font-weight: 700;

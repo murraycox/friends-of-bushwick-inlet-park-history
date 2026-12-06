@@ -255,7 +255,7 @@
 		},
 		"pre-1600s": {
 			"id": "pre-1600s",
-			"name": "Pre 1600s",
+			"name": "Indigenous Era",
 			"extent": {
 				"nwLng": -73.99610077,
 				"nwLat": 40.74185405,
@@ -284,7 +284,7 @@
 		},
 		"early-european-settlement": {
 			"id": "early-european-settlement",
-			"name": "Early European Settlement",
+			"name": "From Bushwick to Williamsburgh",
 			"extent": {
 				"nwLng": -73.98,
 				"nwLat": 40.74,
@@ -304,7 +304,7 @@
 		},
 		"urban-industrial": {
 			"id": "urban-industrial",
-			"name": "Urban + Industrial Era",
+			"name": "The Eastern District of Brooklyn",
 			"extent": {
 				"nwLng": -73.9933,
 				"nwLat": 40.7434,
@@ -346,9 +346,9 @@
 	"eras": {
 		"pre-1600s": {
 			"id": "pre-1600s",
-			"name": "Pre 1600s",
+			"name": "Indigenous Era",
 			"shortLabel": "Pre 1620",
-			"longLabel": "Before 1620",
+			"longLabel": "Indigenous Era",
 			"link": null,
 			"view": "pre-1600s",
 			"chapters": {
@@ -376,9 +376,9 @@
 		},
 		"early-european-settlement": {
 			"id": "early-european-settlement",
-			"name": "Early European Settlement",
+			"name": "From Bushwick to Williamsburgh",
 			"shortLabel": "1620-1855",
-			"longLabel": "Early European Settlement",
+			"longLabel": "From Bushwick to Williamsburgh",
 			"link": null,
 			"view": "early-european-settlement",
 			"chapters": {
@@ -411,9 +411,9 @@
 		},
 		"urban-industrial": {
 			"id": "urban-industrial",
-			"name": "Urban + Industrial Era",
+			"name": "The Eastern District of Brooklyn",
 			"shortLabel": "1850-1950",
-			"longLabel": "Urban and Industrial Era",
+			"longLabel": "The Eastern District of Brooklyn",
 			"link": null,
 			"view": "urban-industrial",
 			"chapters": {

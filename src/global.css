@@ -5,6 +5,7 @@
     --color-era-3: #9762AF; /* urban-industrial */
     --color-era-4: #D0B000; /* deindustrialization  */
     --color-era-5: #E36900; /* future */
+    --color-icon-grey: #8A8A8A; /* era icon drawings and their button ring */
 }
 * {
     margin: 0;

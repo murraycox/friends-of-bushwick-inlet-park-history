@@ -118,18 +118,26 @@
 		align-items: center;
 	}
 
-	#button-left {
-		height: 24px;
-		width: 22px;
-		background-image: url($lib/images/icons/left.svg);
-		margin: 5px 10px 5px 0;
+	/* Same arrow.svg as the map panel's buttons, masked so it draws in white on the pill.
+	   21.3px arrow + 7.35px above and below makes the pill 36px tall, like those buttons. */
+	#button-left,
+	#button-right {
+		flex: 0 0 auto;
+		width: 21.3px;
+		height: 21.3px;
+		background-color: white;
+		-webkit-mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
+		mask: url($lib/images/icons/arrow.svg) center / 21.3px no-repeat;
 	}
 
+	#button-left {
+		margin: 7.35px 10px 7.35px 0;
+	}
+
+	/* arrow.svg points left; turn it to point right */
 	#button-right {
-		height: 24px;
-		width: 26px;
-		background-image: url($lib/images/icons/right.svg);
-		margin: 5px 0 5px 10px;
+		margin: 7.35px 0 7.35px 10px;
+		transform: rotate(180deg);
 	}
 
 	#story-narrative-content,
