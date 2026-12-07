@@ -52,6 +52,16 @@
   troubleshooting. The hover handlers (`onChapterMouseOver` / `onChapterMouseLeave`) also log
   heavily. Remove, or put behind a debug flag.
 
+- **Trim `story.json` to what's used** — `src/lib/data/story.json` still carries fields from
+  earlier prototypes. Two examples: the views' `story` arrays (the map panel now shows the
+  Contentful `introContent`) and the top-level `maps`. First decide whether the old prototypes
+  `src/routes/old/` and `src/routes/new/d3/` stay. They read `story`, `maps` and `extent`
+  through `Maps.svelte` / `MapsD3.svelte`, so removing those fields would break them. If the
+  prototypes go, keep only what `MapsMapbox.svelte`, `NavTimeline.svelte`, `+page.server.js`
+  and the chapter pages (`src/routes/era/[era]/[chapter]/`) read. Since 2026-12-07 the map
+  panel shows when a view has `introContent` *or* `story`; after the trim it can check
+  `introContent` alone.
+
 ## Check
 
 - **Next-chapter button animation** — commit a984838 ("…implementing animation to the next
