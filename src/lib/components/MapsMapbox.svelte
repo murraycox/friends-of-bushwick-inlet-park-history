@@ -67,7 +67,7 @@
 		//     ['==', 'chapter', event.detail.id]
 		// ); //e.g. 'the-creek'
 
-		story.views[activeViewID].mapbox.layers.forEach((layer) => {
+		story.views[activeViewID].mapbox?.layers?.forEach((layer) => {
 			if (layer.id.substring(0, 2) == 'h-') {
 				console.log(`Sending hover vibes to layer ${layer.id}`);
 				map.setFilter(`${activeViewID}-${layer.id}`, [
@@ -84,7 +84,7 @@
 	export function onChapterMouseLeave(event) {
 		console.log('Maps:onChapterMouseLeave(event:' + JSON.stringify(event.detail) + ')');
 
-		story.views[activeViewID].mapbox.layers.forEach((layer) => {
+		story.views[activeViewID].mapbox?.layers?.forEach((layer) => {
 			if (layer.id.substring(0, 2) == 'h-') {
 				console.log(`Removing hover vibes from layer ${layer.id}`);
 				// h- layers are always visibility:'visible' (see onNavigate); hide by filter instead.
@@ -569,7 +569,7 @@
 		activeStopID = stopId;
 		//look up the stop
 		if (!stopId) {
-			moveMap(story.views[activeViewID].extent);
+			if (story.views[activeViewID].extent) moveMap(story.views[activeViewID].extent);
 		} else if (story.views[activeViewID].stops && story.views[activeViewID].stops[activeStopID]) {
 			moveMap(story.views[activeViewID].stops[activeStopID].extent);
 		}
@@ -741,7 +741,7 @@
 	let nextButtonEraID = $derived(activeViewID == 'intro' ? firstEraID : activeEraID);
 	let nextButtonLabel = $derived(
 		activeViewID == 'intro'
-			? (firstEra?.shortLabel ?? null)
+			? (firstEra?.name ?? null)
 			: ((firstChapterForActiveEra as { name?: string } | null)?.name ?? null)
 	);
 
@@ -862,7 +862,7 @@
 			<img src="images/fbip_logo_wh.png" alt="Friends of Bushwick Inlet Park Logo" />
 		</div>
 	</div>
-	{#if story.views[activeViewID].story}
+	{#if story.views[activeViewID].introContent || story.views[activeViewID].story}
 		<div
 			id="story-narrative-container"
 			class:minimized={isNarrativeMinimized}
