@@ -4,5 +4,6 @@ package-lock.json
 .svelte-kit
 package-lock.json
 gis/pluto
+tmp
 .env
 package-lock.json
