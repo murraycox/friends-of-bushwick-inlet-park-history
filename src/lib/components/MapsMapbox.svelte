@@ -69,7 +69,7 @@
 		//     ['==', 'chapter', event.detail.id]
 		// ); //e.g. 'the-creek'
 
-		story.views[activeViewID].mapbox.layers.forEach((layer) => {
+		story.views[activeViewID].mapbox?.layers?.forEach((layer) => {
 			if (layer.id.substring(0, 2) == 'h-') {
 				console.log(`Sending hover vibes to layer ${layer.id}`);
 				map.setFilter(`${activeViewID}-${layer.id}`, [
@@ -86,7 +86,7 @@
 	export function onChapterMouseLeave(event) {
 		console.log('Maps:onChapterMouseLeave(event:' + JSON.stringify(event.detail) + ')');
 
-		story.views[activeViewID].mapbox.layers.forEach((layer) => {
+		story.views[activeViewID].mapbox?.layers?.forEach((layer) => {
 			if (layer.id.substring(0, 2) == 'h-') {
 				console.log(`Removing hover vibes from layer ${layer.id}`);
 				// h- layers are always visibility:'visible' (see onNavigate); hide by filter instead.
@@ -719,7 +719,7 @@
 		activeStopID = stopId;
 		//look up the stop
 		if (!stopId) {
-			moveMap(story.views[activeViewID].extent);
+			if (story.views[activeViewID].extent) moveMap(story.views[activeViewID].extent);
 		} else if (story.views[activeViewID].stops && story.views[activeViewID].stops[activeStopID]) {
 			moveMap(story.views[activeViewID].stops[activeStopID].extent);
 		}
@@ -920,14 +920,14 @@
 
 	/*
 	 * Where the panel's "next" button goes, and the label it shows once scrolled to the bottom:
-	 *   intro         -> first era map view (labelled with that era's short label)
+	 *   intro         -> first era map view (labelled with that era's name)
 	 *   era map view  -> that era's first chapter
 	 *   chapter       -> next chapter in the era, otherwise the next era's map view
 	 */
 	function getNextContent(viewID, eraID, chapterID) {
 		if (viewID == 'intro') {
 			return firstEra
-				? { label: firstEra.shortLabel ?? null, destination: eraDestination(firstEraID) }
+				? { label: firstEra.name ?? null, destination: eraDestination(firstEraID) }
 				: null;
 		}
 
@@ -1058,7 +1058,7 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div id="map-backdrop" onclick={() => setPanelMode('floating')}></div>
 	{/if}
-	{#if activeChapter || story.views[activeViewID].story}
+	{#if activeChapter || story.views[activeViewID].introContent || story.views[activeViewID].story}
 		<div
 			id="story-narrative-container"
 			class:minimized={isNarrativeMinimized}
