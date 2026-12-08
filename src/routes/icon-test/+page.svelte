@@ -136,7 +136,7 @@
     <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<main style="--old: url({era1Previous}); --new: url({newUrl});">
+<main style={`--old: url("${era1Previous}"); --new: url("${newUrl}");`}>
     <section>
         <h1>Era 1 icon at its real size</h1>
         <p class="lede">
@@ -214,7 +214,7 @@
             {#each eras as url, i}
                 <figure>
                     <span class="cell">
-                        <span class="btn ring" style="--c: var(--color-icon-grey); --i: url({i === 0 ? newUrl : url})"></span>
+                        <span class="btn ring" style={`--c: var(--color-icon-grey); --i: url("${i === 0 ? newUrl : url}")`}></span>
                     </span>
                     <figcaption>Era {i + 1}</figcaption>
                 </figure>
