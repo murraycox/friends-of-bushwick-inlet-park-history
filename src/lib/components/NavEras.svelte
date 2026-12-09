@@ -65,6 +65,10 @@
 	/>
 	<NavErasButton eraID="deindustrialization" labelText="1950-2005" on:navigate={onNavigate} />
 	<NavErasButton eraID="the-future" labelText="2005-Future" on:navigate={onNavigate} />
+	<!-- Mobile header only: the same green logo as the map page header -->
+	<a id="story-navigation-logo" href={base + '/'} aria-label="Friends of Bushwick Inlet Park: back to the start">
+		<img src="{base}/images/fbip_logo_wh.png" alt="Friends of Bushwick Inlet Park logo" />
+	</a>
 </div>
 
 <style>
@@ -77,9 +81,21 @@
 		flex-direction: row;
 		z-index: 9999;
 		background-color: white;
-		padding: 5px 20px;
+		align-items: center;
+		padding: 5px 15px;
 		border-bottom: 1px solid lightgray;
 		opacity: 0.9;
+	}
+
+	#story-navigation-logo {
+		margin-left: auto;
+		display: block;
+	}
+
+	#story-navigation-logo img {
+		display: block;
+		height: 30px;
+		width: auto;
 	}
 
 	/* Mobile first */
@@ -98,6 +114,10 @@
 			background-color: inherit;
 			padding: 0;
 			border-bottom: none;
+		}
+
+		#story-navigation-logo {
+			display: none;
 		}
 	}
 
